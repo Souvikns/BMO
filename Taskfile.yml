@@ -1,0 +1,80 @@
+version: '3'
+
+vars:
+  APP_NAME: "bmo"
+  BIN_DIR: "bin"
+  PACKAGE_MANAGER: "npm"
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+
+includes:
+  common: ./build/Taskfile.yml
+  darwin: ./build/darwin/Taskfile.yml
+
+tasks:
+  dev:
+    summary: Runs the app in development mode with live reload
+    cmds:
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+
+  build:
+    summary: Builds the macOS app
+    cmds:
+      - task: darwin:build
+
+  package:
+    summary: Packages a production build of the macOS app
+    cmds:
+      - task: darwin:package
+
+  run:
+    summary: Runs the built app
+    cmds:
+      - task: darwin:run
+
+  setup:
+    summary: Installs frontend dependencies, generates bindings and installs git hooks
+    cmds:
+      - task: common:install:frontend:deps
+      - task: common:generate:bindings
+      - lefthook install
+
+  lint:
+    summary: Lints Go and frontend code
+    cmds:
+      - task: lint:go
+      - task: lint:frontend
+
+  lint:go:
+    deps: [embed:placeholder]
+    cmds:
+      - golangci-lint run ./...
+
+  lint:frontend:
+    dir: frontend
+    cmds:
+      - npx biome check .
+      - npx tsc --noEmit
+
+  test:
+    summary: Runs Go and frontend tests
+    cmds:
+      - task: test:go
+      - task: test:frontend
+
+  test:go:
+    deps: [embed:placeholder]
+    cmds:
+      - go test ./...
+
+  test:frontend:
+    dir: frontend
+    cmds:
+      - npx vitest run --passWithNoTests
+
+  embed:placeholder:
+    summary: main.go embeds frontend/dist; create a placeholder so Go compiles before the frontend is built
+    internal: true
+    status:
+      - test -n "$(ls -A frontend/dist 2>/dev/null)"
+    cmds:
+      - mkdir -p frontend/dist && touch frontend/dist/.placeholder

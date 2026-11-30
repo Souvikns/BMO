@@ -16,7 +16,8 @@ dependency is not enough. Pin exact versions, especially Wails v3 and OpenCode.
 | OpenCode client | `sst/opencode-sdk-go` or an `oapi-codegen` client — decided by the first spike |
 | Logging | `log/slog` |
 | Frontend | React, Vite, TypeScript, Tailwind v4 |
-| UI components | shadcn/ui (Radix primitives), `cmdk` for the command palette |
+| UI components | shadcn/ui (`radix-ui`, `class-variance-authority`, `cn`, `tw-animate-css`, `lucide-react` icons), `cmdk` for the command palette. Add components with `npx shadcn@4.23.1 add <name>` |
+| Fonts | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
 | Frontend state | Zustand, inbox window only (see `architecture.md`) |
 
 External programs: **OpenCode** (installed by the user, found on `PATH`,

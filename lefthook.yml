@@ -1,0 +1,25 @@
+# Git hooks. Install once with `task setup` (runs `lefthook install`).
+# The same checks run in CI, so nothing that passes here fails there.
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: go lint
+      glob: "*.go"
+      run: task lint:go
+    - name: go test
+      glob: "*.go"
+      run: task test:go
+    - name: frontend lint
+      root: frontend/
+      glob: "*.{ts,tsx,css,json}"
+      run: npx biome check {staged_files} && npx tsc --noEmit
+    - name: frontend test
+      root: frontend/
+      glob: "*.{ts,tsx}"
+      run: npx vitest run --passWithNoTests
+
+commit-msg:
+  jobs:
+    - name: no AI attribution
+      run: scripts/check-commit-msg.sh {1}

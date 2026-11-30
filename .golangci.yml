@@ -1,0 +1,46 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - depguard # import rules from .claude/rules/architecture.md
+    - errorlint # errors are wrapped and compared with errors.Is / errors.As
+    - misspell
+    - revive # exported identifiers need doc comments
+    - unconvert
+  settings:
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+    depguard:
+      rules:
+        github-client:
+          files: ["$all", "!**/internal/github/**", "!**/internal/executor/**"]
+          deny:
+            - pkg: github.com/google/go-github
+              desc: only internal/github (reads) and internal/executor (writes) may use go-github
+        model-has-no-side-effects:
+          files: ["**/internal/engine/**", "**/internal/proposal/**"]
+          deny:
+            - pkg: github.com/Souvikns/BMO/internal/github
+              desc: model-facing code never touches GitHub
+            - pkg: github.com/Souvikns/BMO/internal/executor
+              desc: model-facing code never executes actions
+            - pkg: github.com/Souvikns/BMO/internal/store
+              desc: model-facing code never touches the database
+        gather-is-read-only:
+          files: ["**/internal/gather/**"]
+          deny:
+            - pkg: github.com/Souvikns/BMO/internal/executor
+              desc: gather reads context; it never executes actions
+        app-is-the-top:
+          files: ["$all", "!**/main.go", "!**/internal/app/**"]
+          deny:
+            - pkg: github.com/Souvikns/BMO/internal/app
+              desc: nothing imports internal/app; it sits at the top with main.go
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

@@ -17,6 +17,16 @@ First real user: the author (`souvikns`), dogfooding on AsyncAPI repos
 Project structure, allowed dependencies and coding standards are in
 `.claude/rules/` and load automatically in both Claude Code and OpenCode.
 
+## Commands
+
+Requires Go, Node 22, `wails3` v3.1.0, `task`, `golangci-lint`, `lefthook`.
+
+- `task setup`: install frontend deps, generate Wails bindings, install git hooks (run once)
+- `task dev`: run the app with live reload
+- `task build`: build the macOS app into `bin/bmo`
+- `task lint` / `task test`: everything; `task lint:go`, `task test:frontend` etc. for one side
+- One Go test: `go test ./internal/<pkg> -run TestName`; one frontend test: `cd frontend && npx vitest run <file>`
+
 ## Rules that must never be broken
 
 1. **The model never has GitHub write access.** The model returns structured
