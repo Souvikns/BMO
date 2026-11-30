@@ -1,0 +1,41 @@
+# External tools and dependencies
+
+Use only what is listed here. Adding anything else needs the maintainer's OK
+first: say what it is for and why the standard library or an existing
+dependency is not enough. Pin exact versions, especially Wails v3 and OpenCode.
+
+## Runtime
+
+| Need | Use |
+| --- | --- |
+| Desktop shell, tray, windows, bindings | Wails v3 |
+| GitHub API | `google/go-github` + `gregjones/httpcache` |
+| GitHub login | `cli/oauth` (device flow), or the token from `gh auth token` |
+| Token storage | `zalando/go-keyring` (macOS Keychain) |
+| Database | `modernc.org/sqlite`, `sqlc`, `pressly/goose` |
+| OpenCode client | `sst/opencode-sdk-go` or an `oapi-codegen` client — decided by the first spike |
+| Logging | `log/slog` |
+| Frontend | React, Vite, TypeScript, Tailwind v4 |
+| UI components | shadcn/ui (Radix primitives), `cmdk` for the command palette |
+| Frontend state | Zustand, inbox window only (see `architecture.md`) |
+
+External programs: **OpenCode** (installed by the user, found on `PATH`,
+version-checked, never bundled) and optionally **`gh`** (only to reuse a login).
+
+## Development
+
+| Purpose | Tool |
+| --- | --- |
+| Task runner | `task` (Taskfile.yml) |
+| Go lint and format | `golangci-lint` with depguard for the import rules; `gofmt` |
+| Frontend lint and format | Biome; `tsc --noEmit` for types |
+| Go tests | `go test`; `dnaeon/go-vcr` only for the `github` package, plain fakes elsewhere |
+| Frontend tests | Vitest |
+| Git hooks | `lefthook` |
+| CI | GitHub Actions, macOS runners |
+
+## When checks run
+
+1. **After every agent edit** — a Claude Code hook lints the changed file.
+2. **Before every commit** — `lefthook` runs lint and fast tests, for everyone and every tool.
+3. **In CI** — the full lint and test suite; failures block the merge.

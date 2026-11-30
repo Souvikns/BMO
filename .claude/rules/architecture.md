@@ -1,0 +1,58 @@
+# Project structure
+
+## Go: grouped by domain
+
+Go code lives under `internal/`, one package per responsibility. Never group by
+layer: no `services/`, `handlers/`, `repositories/`, `models/`, `utils/`,
+`common/` or `helpers/` packages.
+
+```
+main.go          wiring only: build dependencies, register Wails services, start the app
+internal/
+  app/           Wails services the frontend calls, and the events Go emits to it
+  github/        read-only GitHub access: polling, ETag cache, search, auth
+  store/         SQLite via sqlc and goose. The only package that runs SQL
+  poller/        per-repo cursors, ticker, debounce, worker pool, daily run cap
+  gather/        builds the prompt context for one item
+  engine/        OpenCode adapter: find and spawn `opencode serve`, version check, client
+  proposal/      proposal types, strict decoding, validation, retries
+  inbox/         item state machine and stale detection
+  executor/      10-second send buffer, GitHub writes, audit log, undo
+  trust/         per-repo, per-action approval stats and Auto eligibility
+```
+
+BMO is one pipeline: `poller` → `gather` → `engine` → `proposal` → `inbox` →
+(human approval) → `executor`. Add a package only when an existing one would
+take on a second job.
+
+## Import rules (enforced by depguard)
+
+- Only `executor` writes to GitHub. `github` exposes read methods only, and
+  only `github` and `executor` may import `go-github`.
+- `engine` and `proposal` never import anything that touches GitHub or the database.
+- `gather` reads; it never writes to GitHub or the store.
+- Nothing imports `app`; it sits at the top with `main.go`.
+- No import cycles, no package-level mutable state, no `init()` side effects.
+
+## Frontend: grouped by window
+
+```
+frontend/src/
+  windows/       tray/, inbox/, firstrun/, settings/ — matching docs/ux-spec.md
+  components/    shared UI (shadcn/ui components live in components/ui/)
+  lib/           non-UI helpers
+```
+
+- The frontend talks only to Go, through the Wails-generated bindings and Go
+  events. It never calls GitHub or OpenCode and never sees the token.
+- Go and SQLite are the source of truth. Each window is its own webview, so
+  windows share nothing in JavaScript; they stay in sync through Go events.
+
+## State
+
+- **Inbox window:** Zustand. Small stores per concern (items, selection and
+  toggled proposals, send buffer). Stores load from Go bindings and update from
+  Go events. Components read through selectors, never the whole store. The
+  keyboard handler and event listeners use `getState()` / `setState()`.
+- **Every other window:** plain React (`useState`, `useReducer`, context).
+  A window gets a Zustand store only when it develops the inbox's needs.
