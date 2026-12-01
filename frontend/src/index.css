@@ -35,6 +35,9 @@
   --duplicate: #b4540a; /* possible duplicate */
   --security: #b42318; /* possible security report: the only red in the app */
   --evidence: #fff1c2; /* highlighted text the AI relied on */
+  --attention: #b4540a; /* process gaps: rogue PRs, unanswered questions */
+  --attention-soft: #fdf3ea;
+  --passing: #2e7d32; /* a passing check */
 }
 
 @theme inline {
@@ -61,6 +64,9 @@
   --color-duplicate: var(--duplicate);
   --color-security: var(--security);
   --color-evidence: var(--evidence);
+  --color-attention: var(--attention);
+  --color-attention-soft: var(--attention-soft);
+  --color-passing: var(--passing);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -76,5 +82,64 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* Rendered issue and comment Markdown (components/Markdown.tsx). */
+@layer components {
+  .markdown {
+    @apply leading-relaxed break-words;
+  }
+  .markdown > * + * {
+    @apply mt-3;
+  }
+  .markdown h1,
+  .markdown h2,
+  .markdown h3,
+  .markdown h4 {
+    @apply font-semibold;
+  }
+  .markdown h1 {
+    @apply text-lg;
+  }
+  .markdown h2 {
+    @apply text-base;
+  }
+  .markdown ul {
+    @apply list-disc pl-5;
+  }
+  .markdown ol {
+    @apply list-decimal pl-5;
+  }
+  .markdown li + li {
+    @apply mt-1;
+  }
+  .markdown li:has(> input[type="checkbox"]) {
+    @apply list-none -ml-5;
+  }
+  .markdown input[type="checkbox"] {
+    @apply mr-1.5 align-middle;
+  }
+  .markdown code {
+    @apply rounded bg-muted px-1 py-px font-mono text-[0.85em];
+  }
+  .markdown pre {
+    @apply overflow-x-auto rounded-md bg-muted p-3;
+  }
+  .markdown pre code {
+    @apply bg-transparent p-0;
+  }
+  .markdown blockquote {
+    @apply border-border border-l-2 pl-3 text-muted-foreground;
+  }
+  .markdown table {
+    @apply block overflow-x-auto border-collapse text-xs;
+  }
+  .markdown th,
+  .markdown td {
+    @apply border border-border px-2 py-1 text-left;
+  }
+  .markdown hr {
+    @apply border-border;
   }
 }

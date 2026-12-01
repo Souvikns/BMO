@@ -113,12 +113,17 @@ func (c *Client) FindCommunityFiles(ctx context.Context, owner, repo string) (Co
 // contents fetches a file or directory, returning nils when it doesn't exist.
 func (c *Client) contents(ctx context.Context, owner, repo, path string) (*gogh.RepositoryContent, []*gogh.RepositoryContent, error) {
 	file, dir, _, err := c.api.Repositories.GetContents(ctx, owner, repo, path, nil)
-	var ghErr *gogh.ErrorResponse
-	if errors.As(err, &ghErr) && ghErr.Response != nil && ghErr.Response.StatusCode == http.StatusNotFound {
+	if IsNotFound(err) {
 		return nil, nil, nil
 	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("get %s/%s:%s: %w", owner, repo, path, err)
 	}
 	return file, dir, nil
+}
+
+// IsNotFound reports whether err is GitHub answering 404.
+func IsNotFound(err error) bool {
+	var ghErr *gogh.ErrorResponse
+	return errors.As(err, &ghErr) && ghErr.Response != nil && ghErr.Response.StatusCode == http.StatusNotFound
 }

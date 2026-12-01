@@ -41,6 +41,13 @@ linters:
               desc: profile reads GitHub; it never executes actions
             - pkg: github.com/Souvikns/BMO/internal/store
               desc: profile builds a draft; the app saves it once the user confirms
+        thread-is-pure:
+          files: ["**/internal/thread/**"]
+          deny:
+            - pkg: github.com/Souvikns/BMO/internal/github
+              desc: thread works on data it's given; it never calls GitHub
+            - pkg: github.com/Souvikns/BMO/internal/store
+              desc: thread works on data it's given; it never touches the database
         app-is-the-top:
           files: ["$all", "!**/main.go", "!**/internal/app/**"]
           deny:

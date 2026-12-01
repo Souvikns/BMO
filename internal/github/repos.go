@@ -10,6 +10,7 @@ import (
 	"time"
 
 	gogh "github.com/google/go-github/v93/github"
+	"github.com/gregjones/httpcache"
 )
 
 // TokenSource returns a GitHub token. *GH implements it.
@@ -31,7 +32,8 @@ func NewClient(tokens TokenSource) (*Client, error) {
 func newClient(tokens TokenSource, opts ...gogh.ClientOptionsFunc) (*Client, error) {
 	opts = append([]gogh.ClientOptionsFunc{
 		gogh.WithHTTPClient(&http.Client{
-			Transport: &tokenTransport{tokens: tokens, base: http.DefaultTransport},
+			// The cache sends ETags back, so unchanged pages cost no rate limit.
+			Transport: &tokenTransport{tokens: tokens, base: httpcache.NewMemoryCacheTransport()},
 			Timeout:   30 * time.Second,
 		}),
 		gogh.WithUserAgent("BMO"),

@@ -9,6 +9,46 @@ import (
 	"time"
 )
 
+type Item struct {
+	Repo              string
+	Number            int64
+	Kind              string
+	Title             string
+	Body              string
+	Author            string
+	AuthorAssociation string
+	AuthorIsBot       bool
+	State             string
+	Labels            string
+	Assignees         string
+	Comments          int64
+	Url               string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	LastHuman         string
+	Draft             bool
+	Additions         int64
+	Deletions         int64
+	ChangedFiles      int64
+	Ci                string
+	Files             string
+	Closes            string
+}
+
+type ItemEvent struct {
+	Repo        string
+	Number      int64
+	Seq         int64
+	Kind        string
+	Actor       string
+	Association string
+	IsBot       bool
+	At          time.Time
+	Body        string
+	Detail      string
+	Ref         string
+}
+
 type RepoLabel struct {
 	Repo     string
 	Name     string
@@ -16,8 +56,17 @@ type RepoLabel struct {
 	AiMayUse bool
 }
 
+type Thread struct {
+	Repo      string
+	Anchor    int64
+	State     string
+	FirstSeen time.Time
+}
+
 type WatchedRepo struct {
-	FullName  string
-	AddedAt   time.Time
-	LearnedAt sql.NullTime
+	FullName      string
+	AddedAt       time.Time
+	LearnedAt     sql.NullTime
+	SyncedThrough sql.NullTime
+	SyncedAt      sql.NullTime
 }

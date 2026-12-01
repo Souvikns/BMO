@@ -39,7 +39,11 @@ func (s *Setup) AddWatchedRepos(ctx context.Context, names []string) error {
 	if err := checkNames(names); err != nil {
 		return fmt.Errorf("add watched repos: %w", err)
 	}
-	return s.store.AddWatchedRepos(ctx, names, s.now())
+	if err := s.store.AddWatchedRepos(ctx, names, s.now()); err != nil {
+		return err
+	}
+	s.onReposChanged()
+	return nil
 }
 
 // RemoveWatchedRepo stops watching a repo and forgets its profile.
@@ -47,5 +51,6 @@ func (s *Setup) RemoveWatchedRepo(ctx context.Context, fullName string) error {
 	if err := s.store.UnwatchRepo(ctx, fullName); err != nil {
 		return fmt.Errorf("remove watched repo %s: %w", fullName, err)
 	}
+	s.onReposChanged()
 	return nil
 }
