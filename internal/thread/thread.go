@@ -76,6 +76,20 @@ type Item struct {
 	CI           string `json:"ci"` // passing, failing, pending, or "" when there are no checks
 	Files        []File `json:"files"`
 	Closes       []Ref  `json:"closes"` // closing references, in GitHub's order
+
+	ReviewDecision string    `json:"reviewDecision"` // APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED or ""
+	Mergeable      string    `json:"mergeable"`      // MERGEABLE, CONFLICTING or UNKNOWN
+	ReviewRequests []string  `json:"reviewRequests"` // logins asked to review
+	Reviews        []Review  `json:"reviews"`        // the latest review per reviewer
+	HeadSHA        string    `json:"headSha"`
+	HeadAt         time.Time `json:"headAt"` // when the head commit was made
+}
+
+// Review is a reviewer's latest review on a PR.
+type Review struct {
+	Author string    `json:"author"`
+	State  string    `json:"state"` // APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED
+	At     time.Time `json:"at"`
 }
 
 // Thread is what the inbox shows as one row.

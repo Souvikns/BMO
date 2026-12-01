@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ type fakeSource struct {
 	listErr   error
 	sinces    []time.Time
 	timelines []int
+	diffs     []int
 }
 
 func (f *fakeSource) ListItems(_ context.Context, _, _ string, since time.Time) ([]thread.Item, error) {
@@ -61,6 +63,17 @@ func (f *fakeSource) Timeline(_ context.Context, _, _ string, n int) ([]thread.E
 
 func (f *fakeSource) OpenPRDetails(context.Context, string, string) ([]github.PRDetails, error) {
 	return f.details, nil
+}
+
+func (f *fakeSource) PRDiff(_ context.Context, _, _ string, n int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.diffs = append(f.diffs, n)
+	return "diff of " + strconv.Itoa(n), nil
+}
+
+func (f *fakeSource) SearchIssues(context.Context, string, string, []string) ([]thread.Item, error) {
+	return nil, nil
 }
 
 func item(n int, kind thread.Kind, state string, updated time.Time) thread.Item {
@@ -117,9 +130,23 @@ func TestSync(t *testing.T) {
 	}
 
 	// First sync: open items only, every one gets a timeline.
-	res, err := Sync(ctx, src, st, repo, t0.Add(10*h))
+	var mu sync.Mutex
+	var seen []int
+	maxDone := 0
+	res, err := Sync(ctx, src, st, repo, t0.Add(10*h), func(done, total, number int) {
+		mu.Lock()
+		defer mu.Unlock()
+		seen = append(seen, number)
+		maxDone = max(maxDone, done)
+		if total != 3 {
+			t.Errorf("progress total = %d, want 3", total)
+		}
+	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if slices.Sort(seen); len(seen) != 3 || maxDone != 3 {
+		t.Errorf("progress saw %v up to %d, want every changed item once", seen, maxDone)
 	}
 	if res.Changed != 3 || res.Threads != 2 {
 		t.Errorf("first sync = %+v, want 3 changed, 2 threads", res)
@@ -139,7 +166,7 @@ func TestSync(t *testing.T) {
 	src.details = []github.PRDetails{
 		{Number: 1851, CI: "failing", Closes: []thread.Ref{{Repo: repo, Number: 900}, {Repo: repo, Number: 1842}}},
 	}
-	res, err = Sync(ctx, src, st, repo, t0.Add(11*h))
+	res, err = Sync(ctx, src, st, repo, t0.Add(11*h), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +196,7 @@ func TestSyncKeepsCursorOnError(t *testing.T) {
 	ctx := context.Background()
 	st := openStore(t)
 	src := &fakeSource{listErr: errors.New("rate limited")}
-	if _, err := Sync(ctx, src, st, repo, t0); err == nil {
+	if _, err := Sync(ctx, src, st, repo, t0, nil); err == nil {
 		t.Fatal("want an error")
 	}
 	through, syncedAt, _ := st.SyncCursor(ctx, repo)

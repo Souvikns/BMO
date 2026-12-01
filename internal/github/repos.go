@@ -22,6 +22,8 @@ type TokenSource interface {
 // `gh auth refresh` or account switch takes effect immediately.
 type Client struct {
 	api *gogh.Client
+	// retryWait is the first wait before retrying a GitHub 5xx; it doubles each time.
+	retryWait time.Duration
 }
 
 // NewClient returns a read-only GitHub client.
@@ -42,7 +44,7 @@ func newClient(tokens TokenSource, opts ...gogh.ClientOptionsFunc) (*Client, err
 	if err != nil {
 		return nil, fmt.Errorf("new github client: %w", err)
 	}
-	return &Client{api: api}, nil
+	return &Client{api: api, retryWait: 2 * time.Second}, nil
 }
 
 // tokenTransport adds the current token to each request.

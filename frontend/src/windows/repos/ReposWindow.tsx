@@ -39,7 +39,8 @@ export function ReposWindow() {
   );
 
   return (
-    <main className="flex h-screen flex-col gap-6 p-6">
+    <main className="flex h-screen flex-col gap-6 px-6 pb-6">
+      <div className="titlebar -mx-6 -mb-6 h-9 shrink-0" />
       {phase.kind === "list" && (
         <WatchedList
           onAdd={() => setPhase({ kind: "add" })}

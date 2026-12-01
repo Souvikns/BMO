@@ -22,7 +22,9 @@ dependency is not enough. Pin exact versions, especially Wails v3 and OpenCode.
 | Markdown | `react-markdown` + `remark-gfm`, through `components/Markdown.tsx` only: no raw HTML, links open in the browser, images aren't loaded |
 
 External programs: **OpenCode** (installed by the user, found on `PATH`,
-version-checked, never bundled) and optionally **`gh`** (only to reuse a login).
+version-checked, never bundled), **`git`** (the system git, checked in First
+Run; used only by `internal/clone` to keep shallow clones for code evidence)
+and optionally **`gh`** (only to reuse a login).
 
 ## Development
 

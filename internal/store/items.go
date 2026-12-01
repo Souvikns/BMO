@@ -71,7 +71,10 @@ func (s *Store) SavePRDetails(ctx context.Context, it thread.Item) error {
 	err := s.SetPRDetails(ctx, SetPRDetailsParams{
 		Draft: it.Draft, Additions: int64(it.Additions), Deletions: int64(it.Deletions),
 		ChangedFiles: int64(it.ChangedFiles), Ci: it.CI, Files: toJSON(it.Files), Closes: toJSON(it.Closes),
-		Repo: it.Repo, Number: int64(it.Number),
+		ReviewDecision: it.ReviewDecision, Mergeable: it.Mergeable,
+		ReviewRequests: toJSON(it.ReviewRequests), Reviews: toJSON(it.Reviews), HeadSha: it.HeadSHA,
+		HeadAt: sql.NullTime{Time: it.HeadAt, Valid: !it.HeadAt.IsZero()},
+		Repo:   it.Repo, Number: int64(it.Number),
 	})
 	if err != nil {
 		return fmt.Errorf("save details of %s#%d: %w", it.Repo, it.Number, err)
@@ -122,10 +125,15 @@ func (s *Store) RepoItems(ctx context.Context, repo string) ([]thread.Item, erro
 			State: r.State, Comments: int(r.Comments), URL: r.Url, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			Draft: r.Draft, Additions: int(r.Additions), Deletions: int(r.Deletions),
 			ChangedFiles: int(r.ChangedFiles), CI: r.Ci,
+			ReviewDecision: r.ReviewDecision, Mergeable: r.Mergeable, HeadSHA: r.HeadSha,
+		}
+		if r.HeadAt.Valid {
+			it.HeadAt = r.HeadAt.Time
 		}
 		err := errors.Join(
 			fromJSON(r.Labels, &it.Labels), fromJSON(r.Assignees, &it.Assignees),
 			fromJSON(r.LastHuman, &it.LastHuman), fromJSON(r.Files, &it.Files), fromJSON(r.Closes, &it.Closes),
+			fromJSON(r.ReviewRequests, &it.ReviewRequests), fromJSON(r.Reviews, &it.Reviews),
 		)
 		if err != nil {
 			return nil, fmt.Errorf("load %s#%d: %w", r.Repo, r.Number, err)

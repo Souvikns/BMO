@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Souvikns/BMO/internal/clone"
 	"github.com/Souvikns/BMO/internal/engine"
 	"github.com/Souvikns/BMO/internal/github"
 	"github.com/Souvikns/BMO/internal/store"
@@ -38,9 +39,12 @@ type EngineStatus struct {
 	Supported string `json:"supported"`
 	Problem   string `json:"problem"`
 	Fix       string `json:"fix"` // a command the user can copy
+	GitOK     bool   `json:"gitOk"`
+	GitPath   string `json:"gitPath"`
 }
 
-// CheckEngine finds OpenCode and checks its version.
+// CheckEngine finds OpenCode and checks its version, then finds git, which
+// BMO uses to check issues against the code.
 func (s *Setup) CheckEngine(ctx context.Context) EngineStatus {
 	path, version, err := engine.LocateOpenCode(ctx)
 	st := EngineStatus{OK: err == nil, Path: path, Version: version, Supported: engine.SupportedVersion}
@@ -54,6 +58,13 @@ func (s *Setup) CheckEngine(ctx context.Context) EngineStatus {
 		st.Fix = "opencode upgrade 2.3.0"
 	default:
 		st.Problem = err.Error()
+	}
+	if p, err := clone.FindGit(); err == nil {
+		st.GitOK, st.GitPath = true, p
+	} else if st.Problem == "" {
+		st.OK = false
+		st.Problem = "git isn't installed. BMO uses it to check issues against the code."
+		st.Fix = "xcode-select --install"
 	}
 	return st
 }

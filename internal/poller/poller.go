@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Souvikns/BMO/internal/store"
+	"github.com/Souvikns/BMO/internal/thread"
 )
 
 // Clock is the time source the poller waits on. Tests pass a fake.
@@ -28,11 +29,25 @@ func (RealClock) After(d time.Duration) <-chan time.Time { return time.After(d) 
 
 // Status is what the inbox header and tray show about syncing.
 type Status struct {
-	Syncing  bool      `json:"syncing"`
-	Repo     string    `json:"repo"`     // the repo being synced, while Syncing
-	SyncedAt time.Time `json:"syncedAt"` // when the last full pass finished; zero before the first
-	NextSync time.Time `json:"nextSync"` // zero while syncing
-	Error    string    `json:"error"`    // from the last pass, "" if it went well
+	Syncing bool   `json:"syncing"`
+	Repo    string `json:"repo"` // the repo being synced, while Syncing
+	// SyncDone of SyncTotal changed items have their timeline fetched;
+	// SyncItem is the one that just finished. All 0 outside that step.
+	SyncDone  int       `json:"syncDone"`
+	SyncTotal int       `json:"syncTotal"`
+	SyncItem  int       `json:"syncItem"`
+	SyncedAt  time.Time `json:"syncedAt"` // when a repo last finished syncing; zero before the first
+	NextSync  time.Time `json:"nextSync"` // zero while a pass (sync and triage) runs
+	Error     string    `json:"error"`    // from the last pass, "" if it went well
+	// Triaging is the thread getting a deep look ("owner/repo#n"), "" when none.
+	Triaging string `json:"triaging"`
+	// QuickDone of QuickTotal threads have had their quick pass; both are 0 when none is running.
+	QuickDone  int `json:"quickDone"`
+	QuickTotal int `json:"quickTotal"`
+	// DeepQueued is how many requested deep looks haven't run yet.
+	DeepQueued int `json:"deepQueued"`
+	// TriageNote explains why triage is paused or capped, "" when it isn't.
+	TriageNote string `json:"triageNote"`
 }
 
 // repoTimeout bounds one repo's sync; the first sync of a busy repo fetches
@@ -46,25 +61,37 @@ type Poller struct {
 	clock    Clock
 	every    time.Duration
 	onChange func()
+	triage   *TriageConfig // nil: sync only
 
-	kick chan struct{}
-	mu   sync.Mutex
-	src  Source
-	stat Status
+	kick     chan struct{}
+	deepKick chan struct{} // wakes the deep look worker
+	mu       sync.Mutex
+	src      Source
+	stat     Status
+	requests map[thread.Ref]bool // threads asked for with DeepLook
 }
 
 // New returns a poller. source builds the GitHub client; it's called again
 // each pass until it succeeds, because gh may not be set up at launch.
 // onChange runs after each repo syncs and whenever the status changes.
-func New(st *store.Store, source func(context.Context) (Source, error), clock Clock, every time.Duration, onChange func()) *Poller {
+// triage, when not nil, assesses due threads after each repo syncs.
+func New(st *store.Store, source func(context.Context) (Source, error), clock Clock, every time.Duration,
+	onChange func(), triage *TriageConfig) *Poller {
+	if triage != nil {
+		tc := triage.withDefaults()
+		triage = &tc
+	}
 	return &Poller{
-		store: st, source: source, clock: clock, every: every, onChange: onChange,
-		kick: make(chan struct{}, 1),
+		store: st, source: source, clock: clock, every: every, onChange: onChange, triage: triage,
+		kick: make(chan struct{}, 1), deepKick: make(chan struct{}, 1),
 	}
 }
 
-// Run syncs until ctx ends.
+// Run syncs until ctx ends, with deep looks on their own worker.
 func (p *Poller) Run(ctx context.Context) {
+	if p.triage != nil {
+		go p.deepLoop(ctx)
+	}
 	for {
 		p.pass(ctx)
 		select {
@@ -126,15 +153,36 @@ func (p *Poller) syncAll(ctx context.Context) error {
 	}
 	var errs []error
 	for _, r := range repos {
-		p.setStatus(func(s *Status) { s.Repo = r.FullName })
+		p.setStatus(func(s *Status) { s.Syncing, s.Repo = true, r.FullName })
 		rctx, cancel := context.WithTimeout(ctx, repoTimeout)
-		res, err := Sync(rctx, src, p.store, r.FullName, p.clock.Now())
+		res, err := Sync(rctx, src, p.store, r.FullName, p.clock.Now(), func(done, total, number int) {
+			p.setStatus(func(s *Status) {
+				// Workers finish out of order; never let the count go backwards.
+				if done > s.SyncDone {
+					s.SyncDone, s.SyncTotal, s.SyncItem = done, total, number
+				}
+			})
+		})
 		cancel()
+		// Triage runs between repo syncs; the header shouldn't say "Syncing" meanwhile.
+		now := p.clock.Now()
+		p.setStatus(func(s *Status) {
+			s.Syncing, s.Repo, s.SyncDone, s.SyncTotal, s.SyncItem = false, "", 0, 0, 0
+			if err == nil {
+				s.SyncedAt = now
+			}
+		})
 		if err != nil {
 			errs = append(errs, fmt.Errorf("sync %s: %w", r.FullName, err))
 			continue
 		}
 		slog.Info("synced", "repo", r.FullName, "changed", res.Changed, "threads", res.Threads)
+		// Triage has no overall timeout: each model call has the engine's own.
+		if p.triage != nil {
+			if err := p.triageRepo(ctx, src, r.FullName); err != nil {
+				errs = append(errs, fmt.Errorf("triage %s: %w", r.FullName, err))
+			}
+		}
 	}
 	return errors.Join(errs...)
 }

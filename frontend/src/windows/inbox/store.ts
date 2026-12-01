@@ -4,8 +4,10 @@ import * as Inbox from "../../../bindings/github.com/Souvikns/BMO/internal/app/i
 import type {
   Detail,
   Overview,
+  ProposalView,
   Row,
 } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
+import type { Action } from "../../../bindings/github.com/Souvikns/BMO/internal/proposal/models";
 
 /** Detail tabs, in order. */
 export const TABS = ["story", "issue", "changes", "people"] as const;
@@ -26,6 +28,10 @@ interface NavState {
   selected: ThreadKey | null;
   tab: Tab;
   expanded: Record<string, boolean>; // repos open in the sidebar
+  action: number; // the focused proposal; -1 = the first one still pending
+  editing: boolean; // the focused proposal's text is being edited
+  draft: string; // the text being edited
+  notice: string; // a short confirmation under the proposals
 }
 
 /** Navigation state. Changing the view or filter clears the selection. */
@@ -36,6 +42,10 @@ export const useNav = create<NavState>(() => ({
   selected: null,
   tab: "story",
   expanded: {},
+  action: -1,
+  editing: false,
+  draft: "",
+  notice: "",
 }));
 
 /** What Go last returned. */
@@ -138,7 +148,7 @@ export function setFilter(filter: Filter): void {
 export function select(key: ThreadKey): void {
   const prev = useNav.getState().selected;
   if (prev?.repo === key.repo && prev.anchor === key.anchor) return;
-  useNav.setState({ selected: key });
+  useNav.setState({ selected: key, action: -1, editing: false, notice: "" });
   useData.setState({ detail: null });
   void loadDetail();
 }
@@ -150,4 +160,75 @@ export function move(delta: number): void {
   const i = rows.findIndex((r) => r.repo === sel?.repo && r.anchor === sel.anchor);
   const next = rows[Math.min(rows.length - 1, Math.max(0, i + delta))];
   if (next) select({ repo: next.repo, anchor: next.anchor });
+}
+
+/** The proposals the maintainer can decide on: all of them, unless the assessment is stale. */
+export function proposals(detail: Detail | null): ProposalView[] {
+  if (!detail?.assessment || detail.assessment.stale) return [];
+  return detail.assessment.proposals ?? [];
+}
+
+/** The index of the focused proposal: the chosen one, or the first still pending. */
+export function focusedIndex(detail: Detail | null, action: number): number {
+  const ps = proposals(detail);
+  if (ps.length === 0) return -1;
+  if (action >= 0) return Math.min(action, ps.length - 1);
+  return Math.max(
+    0,
+    ps.findIndex((p) => p.decision === "pending"),
+  );
+}
+
+/** The focused proposal, or undefined. */
+export function focused(): ProposalView | undefined {
+  const detail = useData.getState().detail;
+  return proposals(detail)[focusedIndex(detail, useNav.getState().action)];
+}
+
+/** Moves the focus among the proposals by delta. */
+export function moveAction(delta: number): void {
+  const detail = useData.getState().detail;
+  const n = proposals(detail).length;
+  if (n === 0) return;
+  const at = focusedIndex(detail, useNav.getState().action);
+  useNav.setState({ action: Math.min(n - 1, Math.max(0, at + delta)), editing: false });
+}
+
+/**
+ * Records a decision on the focused proposal, then reloads. A decided
+ * proposal can be switched or set back to pending; nothing is sent yet.
+ */
+export async function decide(
+  decision: "approved" | "rejected" | "edited" | "pending",
+  edited?: Action,
+): Promise<void> {
+  const detail = useData.getState().detail;
+  const at = focusedIndex(detail, useNav.getState().action);
+  const p = proposals(detail)[at];
+  if (!p) return;
+  try {
+    await Inbox.Decide(p.id, decision, edited ?? null);
+    const notice = {
+      approved: "Approved. Shadow mode: BMO doesn't write to GitHub yet.",
+      edited: "Edited and approved. Shadow mode: BMO doesn't write to GitHub yet.",
+      rejected: "Rejected.",
+      pending: "Back to pending.",
+    }[decision];
+    // Undo keeps the focus on the card; a decision moves on to the next pending one.
+    useNav.setState({ editing: false, action: decision === "pending" ? at : -1, notice });
+    await refresh();
+  } catch (err) {
+    useData.setState({ error: message(err) });
+  }
+}
+
+/** Asks Go for a deep look at the thread, ahead of the queue. */
+export async function deepLook(detail: Detail): Promise<void> {
+  try {
+    await Inbox.DeepLook(detail.repo, detail.anchor);
+    useNav.setState({ notice: "Deep look queued." });
+    await refresh();
+  } catch (err) {
+    useData.setState({ error: message(err) });
+  }
 }

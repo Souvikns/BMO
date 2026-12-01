@@ -22,7 +22,8 @@ ON CONFLICT (repo, number) DO UPDATE SET
 
 -- name: SetPRDetails :exec
 UPDATE items
-SET draft = ?, additions = ?, deletions = ?, changed_files = ?, ci = ?, files = ?, closes = ?
+SET draft = ?, additions = ?, deletions = ?, changed_files = ?, ci = ?, files = ?, closes = ?,
+    review_decision = ?, mergeable = ?, review_requests = ?, reviews = ?, head_sha = ?, head_at = ?
 WHERE repo = ? AND number = ?;
 
 -- name: SetLastHuman :exec

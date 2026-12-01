@@ -1,16 +1,20 @@
 import { cn } from "cn";
 
-/** A PR's CI state in words, coloured only when it matters. */
+/** A PR's CI state with a dot: green passing, red failing, yellow running. */
 export function CI({ state }: { state: string }) {
   if (!state) return <span>no checks</span>;
+  const tone =
+    state === "passing"
+      ? "text-passing"
+      : state === "failing"
+        ? "font-medium text-destructive"
+        : state === "pending"
+          ? "text-pending"
+          : "";
   return (
-    <span
-      className={cn(
-        state === "passing" && "text-passing",
-        state === "failing" && "font-medium text-destructive",
-      )}
-    >
-      CI {state}
+    <span className={cn("inline-flex items-center gap-1", tone)}>
+      <span aria-hidden className="size-1.5 rounded-full bg-current" />
+      CI {state === "pending" ? "running" : state}
     </span>
   );
 }

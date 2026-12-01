@@ -223,7 +223,8 @@ with a stepper at the top.
 
 1. **Check the engine.** Find `opencode` on PATH and check it's 2.3.x. If it's missing or the wrong
    version, show the problem and a command to copy (`curl -fsSL https://opencode.ai/install | bash`,
-   or `opencode upgrade 2.3.0`). `r` checks again, `↵` continues.
+   or `opencode upgrade 2.3.0`). It also finds `git`, which BMO uses to check issues against the code
+   (`xcode-select --install` when missing). `r` checks again, `↵` continues.
 2. **Check GitHub.** BMO reuses the GitHub CLI login: "Using your gh login as @souvikns". It asks `gh`
    for the token each time it needs one and never stores it. There is no BMO sign-in. Problems come with
    a command to copy: `brew install gh`, `gh auth login`, or `gh auth refresh -s read:org` when a scope is
@@ -384,7 +385,13 @@ without opening each draft. That's a deliberate speed bump.
       competing PRs, one section per PR.
     - **People:** for each participant: role (author, maintainer, CODEOWNER, bot), first contribution or
       history in the org, what they asked for, assignment.
-- **Proposals column** (right of the tabs): `N of M · toggle 1–M`, one card per proposal:
+- **Proposals column** (right of the tabs). As built in the triage slice: the assessment's summary, a
+  verdict chip with confidence and quoted evidence (code evidence links to the file at the cloned
+  commit), whose move it is with reasons and a "stalled N days" chip, the blocker and the next step,
+  then one card per action with Approve `a`, Edit `e` (⌘↵ saves) and Reject `x`; `J`/`K` move between
+  cards. Approving records the decision only until the executor exists. A footer shows the model,
+  attempts, cost, "What the model saw", and why there was no code evidence when there wasn't.
+  The fuller design below (toggles `1`–`9`, tone toggle, saved replies) is still to come:
     - number (`1`–`9`) and checkbox
     - the **target** (`ISSUE #1842`, `PR #1851`)
     - the action (Assign @x, Comment, Add label, Request review, Note the PR on the issue, Close with a kind note)

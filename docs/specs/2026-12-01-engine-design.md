@@ -1,6 +1,6 @@
 # Engine design: turning an item into validated proposals
 
-Status: OpenCode backend and proposal built; Claude backend not yet · Date: 2026-12-01 · Based on: `docs/spikes/opencode-triage.md`
+Status: OpenCode backend built; Claude backend not yet. The proposal format here is superseded by `docs/specs/2026-12-01-triage-design.md` (`Assess` replaced `Propose`) · Date: 2026-12-01 · Based on: `docs/spikes/opencode-triage.md`
 
 ## 1. Purpose and scope
 

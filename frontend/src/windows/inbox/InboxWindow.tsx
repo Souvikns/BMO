@@ -4,9 +4,27 @@ import { useEffect, useState } from "react";
 import { Keycap } from "@/components/Keycap";
 import { Button } from "@/components/ui/button";
 import { clockTime, nextFilter, shortAge } from "@/lib/inbox";
+import { editableText } from "@/lib/proposals";
 import * as Inbox from "../../../bindings/github.com/Souvikns/BMO/internal/app/inbox";
+import type {
+  Detail,
+  Overview,
+} from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
 import { Sidebar, SidebarRail } from "./Sidebar";
-import { move, refresh, setFilter, showView, useData, useNav } from "./store";
+import {
+  decide,
+  deepLook,
+  focused,
+  focusedIndex,
+  move,
+  moveAction,
+  proposals,
+  refresh,
+  setFilter,
+  showView,
+  useData,
+  useNav,
+} from "./store";
 import { openOnGitHub, ThreadDetail, tabsFor } from "./ThreadDetail";
 import { ThreadList } from "./ThreadList";
 
@@ -55,30 +73,71 @@ function Header() {
     return () => clearInterval(id);
   }, []);
 
+  const [showProblem, setShowProblem] = useState(false);
+
   let text = "Not synced yet";
-  if (status?.syncing) text = status.repo ? `Syncing ${status.repo}…` : "Syncing…";
-  else if (status && Date.parse(status.syncedAt) > 0) {
+  if (status?.syncing) {
+    const what = status.repo
+      ? `${status.repo}${status.syncItem > 0 ? `#${status.syncItem}` : ""}`
+      : "";
+    text = what ? `Syncing ${what}` : "Syncing…";
+    if (status.syncTotal > 0) text += ` (${status.syncDone}/${status.syncTotal})`;
+  } else if (status && Date.parse(status.syncedAt) > 0) {
     const ago = shortAge(status.syncedAt, now);
-    text = `Synced ${ago === "0m" ? "just now" : `${ago} ago`} · next ${clockTime(status.nextSync)}`;
+    text = `Synced ${ago === "0m" ? "just now" : `${ago} ago`}`;
+    if (Date.parse(status.nextSync) > 0) text += ` · next ${clockTime(status.nextSync)}`;
   }
   const problem = status?.error || error;
+  const triage = triageText(status);
 
   return (
-    <header className="flex items-center gap-3 border-border border-b px-4 py-2 text-sm">
-      <span className="min-w-0 flex-1 truncate text-destructive" title={problem}>
-        {problem && `Sync problem: ${problem}`}
-      </span>
-      <span className="text-muted-foreground">{text}</span>
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={status?.syncing}
-        onClick={() => void Inbox.SyncNow()}
-      >
-        <RefreshCw /> Sync now <Keycap>⌘R</Keycap>
-      </Button>
-    </header>
+    <div className="border-border border-b">
+      <header className="titlebar grid h-9 grid-cols-[1fr_auto_1fr] items-center gap-3 pr-3 pl-20 text-sm">
+        {problem ? (
+          <button
+            type="button"
+            onClick={() => setShowProblem((v) => !v)}
+            className="min-w-0 truncate text-left text-destructive hover:underline"
+          >
+            Sync problem: {problem}
+          </button>
+        ) : (
+          <span />
+        )}
+        <span className="whitespace-nowrap text-muted-foreground">{triage}</span>
+        <div className="flex min-w-0 items-center justify-end gap-3">
+          <span className="truncate text-muted-foreground">{text}</span>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={status?.syncing}
+            onClick={() => void Inbox.SyncNow()}
+          >
+            <RefreshCw /> Sync now <Keycap>⌘R</Keycap>
+          </Button>
+        </div>
+      </header>
+      {problem && showProblem && (
+        <div className="flex items-start justify-between gap-3 border-destructive/30 border-t bg-destructive/5 px-4 py-2 text-destructive text-xs">
+          <p className="select-text whitespace-pre-wrap break-words font-mono">{problem}</p>
+          <Button variant="ghost" size="xs" onClick={() => setShowProblem(false)}>
+            Hide
+          </Button>
+        </div>
+      )}
+    </div>
   );
+}
+
+/** The triage progress for the header: quick pass, deep look, queue, or why triage stopped. */
+function triageText(status: Overview["status"] | undefined): string {
+  if (!status) return "";
+  const parts: string[] = [];
+  if (status.quickTotal > 0) parts.push(`Quick ${status.quickDone}/${status.quickTotal}`);
+  if (status.triaging) parts.push(`Deep look at ${status.triaging}…`);
+  if (status.deepQueued > 0) parts.push(`Deep ${status.deepQueued} queued`);
+  if (status.triageNote) parts.push(status.triageNote);
+  return parts.join(" · ");
 }
 
 interface KeyActions {
@@ -158,6 +217,22 @@ function keyAction(
       return tabBy(-1);
     case "o":
       return () => openOnGitHub(detail);
+    case "a":
+      return focusedIs((d) => d === "pending" || d === "rejected")
+        ? () => void decide("approved")
+        : undefined;
+    case "x":
+      return focusedIs((d) => d !== "rejected") ? () => void decide("rejected") : undefined;
+    case "d":
+      return detail ? () => void deepLook(detail) : undefined;
+    case "u":
+      return focusedIs((d) => d !== "pending") ? () => void decide("pending") : undefined;
+    case "e":
+      return editFocused(detail);
+    case "J":
+      return () => moveAction(1);
+    case "K":
+      return () => moveAction(-1);
     case "?":
       return toggleHelp;
     case "Escape":
@@ -166,11 +241,29 @@ function keyAction(
   return undefined;
 }
 
+/** Reports whether a proposal is focused and its decision passes ok. */
+function focusedIs(ok: (decision: string) => boolean): boolean {
+  const p = focused();
+  return p !== undefined && ok(p.decision);
+}
+
+/** Starts editing the focused proposal's text, when it has any. */
+function editFocused(detail: Detail | null): (() => void) | undefined {
+  const p = proposals(detail)[focusedIndex(detail, useNav.getState().action)];
+  const text = p && editableText(p.edited ?? p.action);
+  if (!text) return undefined;
+  return () => useNav.setState({ editing: true, draft: text.value });
+}
+
 const KEYS: [string, string][] = [
   ["j / k", "Next / previous thread"],
   ["f", "Cycle the filter tabs"],
   ["[ / ]", "Previous / next detail tab"],
   ["o", "Open on GitHub"],
+  ["⇧J / ⇧K", "Next / previous proposed action"],
+  ["a / e / x", "Approve / edit / reject the focused action"],
+  ["u", "Undo the decision: back to pending"],
+  ["d", "Ask for a deep look (code, diffs, duplicates)"],
   ["g then i / r / w", "Go to Ready / Authors replied / Waiting"],
   ["⌘R", "Sync now"],
   ["⌘\\", "Collapse the sidebar"],
@@ -196,7 +289,7 @@ function KeyHelp({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
         <p className="mt-3 text-muted-foreground text-xs">
-          Approve, edit, reject and snooze arrive with AI triage.
+          Approving records your decision; sending arrives with the executor.
         </p>
       </div>
     </div>

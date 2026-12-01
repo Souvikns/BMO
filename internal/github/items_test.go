@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -129,7 +130,10 @@ func TestOpenPRDetails(t *testing.T) {
 			_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequests":{
 				"pageInfo":{"hasNextPage":true,"endCursor":"c1"},
 				"nodes":[{"number":1851,"isDraft":false,"additions":38,"deletions":4,"changedFiles":2,
-				  "commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS"}}}]},
+				  "reviewDecision":"CHANGES_REQUESTED","mergeable":"CONFLICTING","headRefOid":"abc123",
+				  "commits":{"nodes":[{"commit":{"committedDate":"2026-11-30T10:00:00Z","statusCheckRollup":{"state":"SUCCESS"}}}]},
+				  "reviewRequests":{"nodes":[{"requestedReviewer":{"login":"souvikns"}},{"requestedReviewer":{}}]},
+				  "latestReviews":{"nodes":[{"author":{"login":"derberg"},"state":"CHANGES_REQUESTED","submittedAt":"2026-11-29T08:00:00Z"}]},
 				  "files":{"nodes":[{"path":"src/resolver.ts","additions":30,"deletions":4}]},
 				  "closingIssuesReferences":{"nodes":[{"number":1842,"repository":{"nameWithOwner":"asyncapi/cli"}}]}}]}}}}`))
 			return
@@ -153,6 +157,20 @@ func TestOpenPRDetails(t *testing.T) {
 	if a.CI != "passing" || a.Additions != 38 || len(a.Files) != 1 || len(a.Closes) != 1 || a.Closes[0].Number != 1842 {
 		t.Errorf("first = %+v", a)
 	}
+	if a.ReviewDecision != "CHANGES_REQUESTED" || a.Mergeable != "CONFLICTING" || a.HeadSHA != "abc123" ||
+		!a.HeadAt.Equal(time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)) {
+		t.Errorf("review facts = %+v", a)
+	}
+	if len(a.ReviewRequests) != 1 || a.ReviewRequests[0] != "souvikns" {
+		t.Errorf("review requests = %q (team requests have no login and are dropped)", a.ReviewRequests)
+	}
+	want := thread.Review{Author: "derberg", State: "CHANGES_REQUESTED", At: time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)}
+	if len(a.Reviews) != 1 || a.Reviews[0].Author != want.Author || a.Reviews[0].State != want.State || !a.Reviews[0].At.Equal(want.At) {
+		t.Errorf("reviews = %+v", a.Reviews)
+	}
+	if b.ReviewRequests == nil || b.Reviews == nil {
+		t.Error("review lists should be empty, not nil")
+	}
 	if b.CI != "" || !b.Draft || len(b.Closes) != 0 {
 		t.Errorf("rogue = %+v", b)
 	}
@@ -164,6 +182,27 @@ func TestOpenPRDetailsReportsGraphQLErrors(t *testing.T) {
 	})
 	_, err := c.OpenPRDetails(context.Background(), "asyncapi", "nope")
 	if err == nil || !strings.Contains(err.Error(), "Could not resolve") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestOpenPRDetailsRetriesGitHubServerErrors(t *testing.T) {
+	var calls atomic.Int32
+	c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) < 3 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequests":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}`))
+	})
+	c.retryWait = time.Millisecond
+	if _, err := c.OpenPRDetails(context.Background(), "asyncapi", "cli"); err != nil || calls.Load() != 3 {
+		t.Fatalf("err = %v after %d calls", err, calls.Load())
+	}
+
+	calls.Store(-10) // fails every time now
+	_, err := c.OpenPRDetails(context.Background(), "asyncapi", "cli")
+	if err == nil || !strings.Contains(err.Error(), "GitHub answered 502 Bad Gateway") || strings.Contains(err.Error(), "https://") {
 		t.Errorf("err = %v", err)
 	}
 }

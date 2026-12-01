@@ -39,7 +39,8 @@ export function FirstRunWindow() {
   const next = () => setStep((s) => Math.min(steps.length - 1, s + 1));
 
   return (
-    <main className="flex h-screen flex-col gap-6 p-6">
+    <main className="flex h-screen flex-col gap-6 px-6 pb-6">
+      <div className="titlebar -mx-6 -mb-6 h-9 shrink-0" />
       <Stepper current={step} />
       {step === 0 && (
         <CheckStep
