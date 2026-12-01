@@ -89,3 +89,21 @@ func checkIsolatedDir(dir, home string) error {
 		}
 	}
 }
+
+// LocateOpenCode finds opencode and checks its version without preparing an
+// engine, for the setup screen. On ErrEngineVersion the found version is
+// still returned.
+func LocateOpenCode(ctx context.Context) (path, version string, err error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", "", fmt.Errorf("locate opencode: %w", err)
+	}
+	if path, err = findOpenCode(home); err != nil {
+		return "", "", err
+	}
+	version, err = checkVersion(ctx, path)
+	return path, version, err
+}
+
+// SupportedVersion describes the OpenCode versions BMO accepts, for messages.
+const SupportedVersion = "2.3.x"

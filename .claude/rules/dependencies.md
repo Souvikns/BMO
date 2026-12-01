@@ -10,9 +10,9 @@ dependency is not enough. Pin exact versions, especially Wails v3 and OpenCode.
 | --- | --- |
 | Desktop shell, tray, windows, bindings | Wails v3 |
 | GitHub API | `google/go-github` + `gregjones/httpcache` |
-| GitHub login | `cli/oauth` (device flow), or the token from `gh auth token` |
-| Token storage | `zalando/go-keyring` (macOS Keychain) |
-| Database | `modernc.org/sqlite`, `sqlc`, `pressly/goose` |
+| GitHub login | The user's `gh` login: BMO runs `gh auth token` when it needs the token and never stores it |
+| Secret storage | `zalando/go-keyring` (macOS Keychain), for the optional Anthropic API key |
+| Database | `modernc.org/sqlite`, `sqlc` (generates `internal/store`; run `task generate`), `pressly/goose` |
 | OpenCode client | None: `internal/engine` runs the `opencode` CLI with `os/exec` (see `docs/specs/2026-12-01-engine-design.md`) |
 | Logging | `log/slog` |
 | Frontend | React, Vite, TypeScript, Tailwind v4 |

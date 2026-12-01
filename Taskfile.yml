@@ -66,11 +66,17 @@ tasks:
     cmds:
       - go test ./...
 
+  generate:
+    desc: Regenerate the sqlc query code in internal/store
+    dir: internal/store
+    cmds:
+      - sqlc generate
+
   test:integration:
     desc: Run tests that call the real OpenCode (uses your OpenCode login)
     deps: [embed:placeholder]
     cmds:
-      - go test -count=1 -tags integration ./internal/proposal ./internal/engine -run Integration -v
+      - go test -count=1 -tags integration ./internal/proposal ./internal/engine ./internal/github -run Integration -v
 
   test:frontend:
     dir: frontend

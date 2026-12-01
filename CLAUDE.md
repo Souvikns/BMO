@@ -19,12 +19,13 @@ Project structure, allowed dependencies and coding standards are in
 
 ## Commands
 
-Requires Go, Node 22, `wails3` v3.1.0, `task`, `golangci-lint`, `lefthook`.
+Requires Go, Node 22, `wails3` v3.1.0, `task`, `golangci-lint`, `lefthook`, `sqlc`.
 
 - `task setup`: install frontend deps, generate Wails bindings, install git hooks (run once)
 - `task dev`: run the app with live reload
 - `task build`: build the macOS app into `bin/bmo`
 - `task lint` / `task test`: everything; `task lint:go`, `task test:frontend` etc. for one side
+- `task generate`: regenerate `internal/store` after editing its SQL; `task test:integration`: tests against real OpenCode and GitHub (read-only)
 - One Go test: `go test ./internal/<pkg> -run TestName`; one frontend test: `cd frontend && npx vitest run <file>`
 
 ## Rules that must never be broken
