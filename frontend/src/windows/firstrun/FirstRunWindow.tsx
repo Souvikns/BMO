@@ -1,12 +1,13 @@
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { Keycap } from "@/components/Keycap";
+import { LearnRepos } from "@/components/learn/LearnRepos";
 import { RepoChooser } from "@/components/repo-picker/RepoChooser";
 import { Button } from "@/components/ui/button";
 import * as Setup from "../../../bindings/github.com/Souvikns/BMO/internal/app/setup";
 import { type CheckResult, CheckStep } from "./CheckStep";
 
-const steps = ["Engine", "GitHub", "Repos"] as const;
+const steps = ["Engine", "GitHub", "Repos", "Labels"] as const;
 
 async function checkEngine(): Promise<CheckResult> {
   const s = await Setup.CheckEngine();
@@ -28,7 +29,10 @@ async function checkGitHub(): Promise<CheckResult> {
   };
 }
 
-/** First run: check the engine, check the gh login, pick repos (docs/ux-spec.md §6.2). */
+/**
+ * First run: check the engine, check the gh login, pick repos, then confirm
+ * each repo's labels (docs/ux-spec.md §6.2).
+ */
 export function FirstRunWindow() {
   const [step, setStep] = useState(0);
   const back = () => setStep((s) => Math.max(0, s - 1));
@@ -64,8 +68,8 @@ export function FirstRunWindow() {
             </p>
           </div>
           <RepoChooser
-            confirmLabel="Start watching"
-            onSaved={() => void Setup.Finish()}
+            confirmLabel="Continue"
+            onSaved={next}
             footerStart={
               <Button variant="ghost" onClick={back}>
                 Back
@@ -73,6 +77,16 @@ export function FirstRunWindow() {
             }
           />
         </>
+      )}
+      {step === 3 && (
+        <LearnRepos
+          onDone={() => void Setup.Finish()}
+          footerStart={
+            <Button variant="ghost" onClick={back}>
+              Back
+            </Button>
+          }
+        />
       )}
     </main>
   );

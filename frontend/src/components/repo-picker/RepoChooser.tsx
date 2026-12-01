@@ -13,14 +13,21 @@ interface RepoChooserProps {
   onSaved: () => void;
   /** Extra footer content on the left, e.g. a Back button. */
   footerStart?: React.ReactNode;
+  /** "replace" sets the whole watched list; "add" only adds repos not yet watched. */
+  mode?: "replace" | "add";
 }
 
 /**
  * The repo picker with loading, error and save handling. Shared by first run
  * and the Watched Repos window. ⌘↵ saves.
  */
-export function RepoChooser({ confirmLabel, onSaved, footerStart }: RepoChooserProps) {
-  const { choices, reload, setSelected } = useRepoChoices();
+export function RepoChooser({
+  confirmLabel,
+  onSaved,
+  footerStart,
+  mode = "replace",
+}: RepoChooserProps) {
+  const { choices, reload, setSelected } = useRepoChoices(mode);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const count = choices.state === "ready" ? choices.selected.size : 0;
@@ -30,7 +37,9 @@ export function RepoChooser({ confirmLabel, onSaved, footerStart }: RepoChooserP
     setSaving(true);
     setSaveError("");
     try {
-      await Setup.SaveWatchedRepos([...choices.selected].sort());
+      const names = [...choices.selected].sort();
+      if (mode === "add") await Setup.AddWatchedRepos(names);
+      else await Setup.SaveWatchedRepos(names);
       onSaved();
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : String(err));

@@ -34,6 +34,13 @@ linters:
           deny:
             - pkg: github.com/Souvikns/BMO/internal/executor
               desc: gather reads context; it never executes actions
+        profile-is-read-only:
+          files: ["**/internal/profile/**"]
+          deny:
+            - pkg: github.com/Souvikns/BMO/internal/executor
+              desc: profile reads GitHub; it never executes actions
+            - pkg: github.com/Souvikns/BMO/internal/store
+              desc: profile builds a draft; the app saves it once the user confirms
         app-is-the-top:
           files: ["$all", "!**/main.go", "!**/internal/app/**"]
           deny:

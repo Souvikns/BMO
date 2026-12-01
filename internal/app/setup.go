@@ -119,12 +119,19 @@ var fullNameRe = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$`)
 
 // SaveWatchedRepos replaces the watched set with names ("owner/name").
 func (s *Setup) SaveWatchedRepos(ctx context.Context, names []string) error {
-	for _, n := range names {
-		if !fullNameRe.MatchString(n) {
-			return fmt.Errorf("save watched repos: %q is not owner/name", n)
-		}
+	if err := checkNames(names); err != nil {
+		return fmt.Errorf("save watched repos: %w", err)
 	}
 	return s.store.SetWatchedRepos(ctx, names, s.now())
+}
+
+func checkNames(names []string) error {
+	for _, n := range names {
+		if !fullNameRe.MatchString(n) {
+			return fmt.Errorf("%q is not owner/name", n)
+		}
+	}
+	return nil
 }
 
 // Finish closes first run and opens the inbox.

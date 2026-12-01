@@ -7,22 +7,77 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
+
+const listWatchedRepoSummaries = `-- name: ListWatchedRepoSummaries :many
+SELECT w.full_name,
+       w.added_at,
+       w.learned_at,
+       COUNT(l.name) AS labels,
+       CAST(COALESCE(SUM(l.ai_may_use), 0) AS INTEGER) AS ai_labels
+FROM watched_repos w
+LEFT JOIN repo_labels l ON l.repo = w.full_name
+GROUP BY w.full_name
+ORDER BY w.full_name
+`
+
+type ListWatchedRepoSummariesRow struct {
+	FullName  string
+	AddedAt   time.Time
+	LearnedAt sql.NullTime
+	Labels    int64
+	AiLabels  int64
+}
+
+func (q *Queries) ListWatchedRepoSummaries(ctx context.Context) ([]ListWatchedRepoSummariesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listWatchedRepoSummaries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWatchedRepoSummariesRow
+	for rows.Next() {
+		var i ListWatchedRepoSummariesRow
+		if err := rows.Scan(
+			&i.FullName,
+			&i.AddedAt,
+			&i.LearnedAt,
+			&i.Labels,
+			&i.AiLabels,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const listWatchedRepos = `-- name: ListWatchedRepos :many
 SELECT full_name, added_at FROM watched_repos ORDER BY full_name
 `
 
-func (q *Queries) ListWatchedRepos(ctx context.Context) ([]WatchedRepo, error) {
+type ListWatchedReposRow struct {
+	FullName string
+	AddedAt  time.Time
+}
+
+func (q *Queries) ListWatchedRepos(ctx context.Context) ([]ListWatchedReposRow, error) {
 	rows, err := q.db.QueryContext(ctx, listWatchedRepos)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []WatchedRepo
+	var items []ListWatchedReposRow
 	for rows.Next() {
-		var i WatchedRepo
+		var i ListWatchedReposRow
 		if err := rows.Scan(&i.FullName, &i.AddedAt); err != nil {
 			return nil, err
 		}
