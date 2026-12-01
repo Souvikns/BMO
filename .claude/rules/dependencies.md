@@ -13,7 +13,7 @@ dependency is not enough. Pin exact versions, especially Wails v3 and OpenCode.
 | GitHub login | `cli/oauth` (device flow), or the token from `gh auth token` |
 | Token storage | `zalando/go-keyring` (macOS Keychain) |
 | Database | `modernc.org/sqlite`, `sqlc`, `pressly/goose` |
-| OpenCode client | `sst/opencode-sdk-go` or an `oapi-codegen` client — decided by the first spike |
+| OpenCode client | None: `internal/engine` runs the `opencode` CLI with `os/exec` (see `docs/specs/2026-12-01-engine-design.md`) |
 | Logging | `log/slog` |
 | Frontend | React, Vite, TypeScript, Tailwind v4 |
 | UI components | shadcn/ui (`radix-ui`, `class-variance-authority`, `cn`, `tw-animate-css`, `lucide-react` icons), `cmdk` for the command palette. Add components with `npx shadcn@4.23.1 add <name>` |

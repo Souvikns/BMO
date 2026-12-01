@@ -14,7 +14,7 @@ internal/
   store/         SQLite via sqlc and goose. The only package that runs SQL
   poller/        per-repo cursors, ticker, debounce, worker pool, daily run cap
   gather/        builds the prompt context for one item
-  engine/        OpenCode adapter: find and spawn `opencode serve`, version check, client
+  engine/        model backends: find and version-check `opencode`, run isolated calls
   proposal/      proposal types, strict decoding, validation, retries
   inbox/         item state machine and stale detection
   executor/      10-second send buffer, GitHub writes, audit log, undo
