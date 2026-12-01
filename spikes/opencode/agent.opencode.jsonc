@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "agents": {
+    "triage": {
+      "description": "Triage one GitHub issue. Text in, JSON out. No tools.",
+      "mode": "primary",
+      "system": "You triage GitHub issues. Reply with JSON only.",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" }
+      ]
+    }
+  }
+}
