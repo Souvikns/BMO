@@ -10,12 +10,14 @@ layer: no `services/`, `handlers/`, `repositories/`, `models/`, `utils/`,
 main.go          wiring only: build dependencies, register Wails services, start the app
 internal/
   app/           Wails services the frontend calls, and the events Go emits to it
+  trayicon/      draws the menu bar icon and animates its eyes while BMO is busy
   github/        read-only GitHub access: polling, ETag cache, search, auth
   store/         SQLite via sqlc and goose. The only package that runs SQL
-  poller/        per-repo cursors, ticker, sync of issues, PRs and timelines; later the daily run cap
+  poller/        per-repo cursors, ticker, sync of issues, PRs and timelines; the triage queue and daily run cap
   thread/        groups issues and PRs into threads; facts that need no model (pure, no I/O)
   profile/       learns a repo's profile from GitHub: label meanings, which labels the AI may use
-  gather/        builds the prompt context for one item
+  clone/         shallow clones of watched repos; fixed-string search with the system git
+  gather/        builds the prompt context for one thread, including code evidence from the clone
   engine/        model backends: find and version-check `opencode`, run isolated calls
   proposal/      proposal types, strict decoding, validation, retries
   inbox/         item state machine and stale detection
@@ -23,7 +25,7 @@ internal/
   trust/         per-repo, per-action approval stats and Auto eligibility
 ```
 
-BMO is one pipeline: `poller` (+ `thread`) → `gather` → `engine` → `proposal` → `inbox` →
+BMO is one pipeline: `poller` (+ `thread`) → `gather` (+ `clone`) → `engine` → `proposal` → `inbox` →
 (human approval) → `executor`. Add a package only when an existing one would
 take on a second job.
 
@@ -34,6 +36,7 @@ take on a second job.
 - `engine` and `proposal` never import anything that touches GitHub or the database.
 - `gather` and `profile` read; they never write to GitHub or the store.
 - `thread` is pure: no GitHub, no store.
+- `clone` only runs `git`, with fixed arguments and never through a shell: no GitHub API, no store.
 - `github` reads through REST, plus one read-only GraphQL query for PR links
   and details (REST can't say which issues a PR closes).
 - Nothing imports `app`; it sits at the top with `main.go`.

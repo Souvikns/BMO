@@ -5,17 +5,24 @@ import (
 	"context"
 	"embed"
 	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/Souvikns/BMO/internal/app"
+	"github.com/Souvikns/BMO/internal/clone"
+	"github.com/Souvikns/BMO/internal/engine"
+	"github.com/Souvikns/BMO/internal/gather"
 	"github.com/Souvikns/BMO/internal/github"
 	"github.com/Souvikns/BMO/internal/poller"
+	"github.com/Souvikns/BMO/internal/proposal"
 	"github.com/Souvikns/BMO/internal/store"
+	"github.com/Souvikns/BMO/internal/trayicon"
 )
 
 //go:embed all:frontend/dist
@@ -40,22 +47,28 @@ func main() {
 	// Windows and the app are created below; these callbacks only run after app.Run starts.
 	var a *application.App
 	var inbox, firstRun, repos *application.WebviewWindow
+	clones := newClones(stateDir)
 	poll := poller.New(st, githubSource, poller.RealClock{}, syncEvery, func() {
 		a.Event.Emit(app.EventInboxChanged)
-	})
+	}, triageConfig(st, clones, stateDir))
 	setup := app.NewSetup(st, func() {
 		firstRun.Hide()
 		inbox.Show()
 		inbox.Focus()
 		poll.SyncNow()
-	}, poll.SyncNow, time.Now)
+	}, func() {
+		poll.SyncNow()
+		if clones != nil {
+			go pruneClones(ctx, st, clones)
+		}
+	}, time.Now)
 
 	a = application.New(application.Options{
 		Name:        "BMO",
 		Description: "Your maintainer sidekick",
 		Services: []application.Service{
 			application.NewService(setup),
-			application.NewService(app.NewInbox(st, poll, func() { openRepos(repos) })),
+			application.NewService(app.NewInbox(st, poll, func() { openRepos(repos) }, time.Now, stallAfter)),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -77,11 +90,13 @@ func main() {
 	menu.Add("Quit BMO").OnClick(func(*application.Context) { a.Quit() })
 
 	tray := a.SystemTray.New()
-	tray.SetLabel("BMO")
+	tray.SetTemplateIcon(trayicon.Frame(0))
+	tray.SetTooltip("BMO")
 	tray.SetMenu(menu)
 
 	a.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go poll.Run(ctx)
+		go animateTray(ctx, tray, poll)
 	})
 
 	if err := a.Run(); err != nil {
@@ -89,8 +104,106 @@ func main() {
 	}
 }
 
+// animateTray makes the tray icon's eyes look left and right while BMO is
+// syncing or assessing a thread.
+func animateTray(ctx context.Context, tray *application.SystemTray, poll *poller.Poller) {
+	t := time.NewTicker(80 * time.Millisecond) // 16 frames: one glance every ~1.3 s
+	defer t.Stop()
+	busy := func() bool {
+		s := poll.Status()
+		return s.Syncing || s.Triaging != "" || s.QuickTotal > 0
+	}
+	trayicon.Animate(ctx, t.C, busy, func(png []byte) { tray.SetTemplateIcon(png) })
+}
+
 // syncEvery is how long BMO waits between syncs of the watched repos.
 const syncEvery = 5 * time.Minute
+
+// Triage settings (docs/specs/2026-12-01-triage-design.md).
+const (
+	quickModel = "opencode-go/deepseek-v4.1-flash"
+	deepModel  = "opencode-go/deepseek-v4-pro"
+	stallAfter = 7 * 24 * time.Hour
+	// A deep prompt with code and diffs is about 6k tokens, and the model
+	// reasons before it answers; 90 s timed out on most real threads. Quick
+	// runs set their own shorter deadline.
+	triageTimeout = 4 * time.Minute
+)
+
+// triageConfig wires AI triage: gather from the store and the clones, and
+// run the model through OpenCode, built once and reused.
+func triageConfig(st *store.Store, clones *clone.Repos, stateDir string) *poller.TriageConfig {
+	tc := &poller.TriageConfig{
+		CloneURL: clone.URL, Engine: openCodeOnce(stateDir),
+		QuickModel: quickModel, DeepModel: deepModel, StallAfter: stallAfter,
+	}
+	// A nil *clone.Repos inside an interface isn't nil, so only set real clones.
+	var code gather.Code
+	if clones != nil {
+		code, tc.Clones = clones, clones
+	}
+	tc.Gather = gather.New(st, code, stallAfter)
+	return tc
+}
+
+// openCodeOnce returns an engine builder that finds and version-checks
+// OpenCode on first success, then reuses it; failures are retried next pass.
+func openCodeOnce(stateDir string) func(context.Context) (proposal.Completer, error) {
+	var mu sync.Mutex
+	var oc *engine.OpenCode
+	return func(ctx context.Context) (proposal.Completer, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if oc != nil {
+			return oc, nil
+		}
+		o, err := engine.NewOpenCode(ctx, engine.OpenCodeOptions{StateDir: stateDir, Timeout: triageTimeout})
+		if err != nil {
+			return nil, err
+		}
+		oc = o
+		return oc, nil
+	}
+}
+
+// newClones keeps clones under the state dir, or returns nil when git is missing.
+func newClones(stateDir string) *clone.Repos {
+	git, err := clone.FindGit()
+	if err != nil {
+		slog.Info("no code evidence for triage", "err", err)
+		return nil
+	}
+	return clone.New(filepath.Join(stateDir, "repos"), git, ghToken)
+}
+
+// ghToken asks gh for the token each time; BMO never stores it.
+func ghToken(ctx context.Context) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	gh, err := github.FindGH(home)
+	if err != nil {
+		return "", err
+	}
+	return gh.Token(ctx)
+}
+
+// pruneClones deletes the clones of repos that are no longer watched.
+func pruneClones(ctx context.Context, st *store.Store, clones *clone.Repos) {
+	watched, err := st.ListWatchedRepos(ctx)
+	if err != nil {
+		slog.Warn("prune clones", "err", err)
+		return
+	}
+	keep := make([]string, len(watched))
+	for i, w := range watched {
+		keep[i] = w.FullName
+	}
+	if err := clones.Prune(keep); err != nil {
+		slog.Warn("prune clones", "err", err)
+	}
+}
 
 // githubSource builds the GitHub client from the user's gh login.
 func githubSource(context.Context) (poller.Source, error) {
@@ -114,6 +227,9 @@ func newWindow(a *application.App, name, title, url string, w, h int, hidden boo
 		Height: h,
 		URL:    url,
 		Hidden: hidden,
+		// Like Notion: no grey or dark title bar. The traffic lights sit over
+		// the app's own header, which the frontend marks as draggable.
+		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden},
 	})
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		win.Hide()

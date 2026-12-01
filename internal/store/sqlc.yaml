@@ -7,3 +7,7 @@ sql:
       go:
         package: store
         out: .
+        # Rows of these tables are mapped to the store's own Assessment and Proposal.
+        rename:
+          assessment: AssessmentRow
+          proposal: ProposalRow

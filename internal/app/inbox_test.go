@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Souvikns/BMO/internal/poller"
+	"github.com/Souvikns/BMO/internal/proposal"
 	"github.com/Souvikns/BMO/internal/store"
 	"github.com/Souvikns/BMO/internal/thread"
 )
@@ -56,8 +58,8 @@ func TestInbox(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p := poller.New(st, nil, poller.RealClock{}, time.Minute, func() {})
-	in := NewInbox(st, p, func() {})
+	p := poller.New(st, nil, poller.RealClock{}, time.Minute, func() {}, nil)
+	in := NewInbox(st, p, func() {}, func() time.Time { return t0.Add(96 * time.Hour) }, 7*24*time.Hour)
 
 	o, err := in.Overview(ctx)
 	if err != nil {
@@ -116,5 +118,73 @@ func TestInbox(t *testing.T) {
 	}
 	if _, err := in.Thread(ctx, repo, 9999); err == nil {
 		t.Error("Thread of an unknown anchor should fail")
+	}
+	if d.Assessment != nil || d.Move.Who != thread.You {
+		t.Errorf("before triage: assessment = %+v, move = %+v", d.Assessment, d.Move)
+	}
+}
+
+func TestInboxAssessmentsAndDecisions(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "bmo.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close() //nolint:errcheck // test cleanup
+	const repo = "asyncapi/cli"
+	t0 := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	if err := st.SetWatchedRepos(ctx, []string{repo}, t0); err != nil {
+		t.Fatal(err)
+	}
+	is := thread.Item{Repo: repo, Number: 1842, Kind: thread.Issue, State: thread.Open, Title: "t", Author: "a",
+		Labels: []string{}, Assignees: []string{}, CreatedAt: t0, UpdatedAt: t0}
+	if err := st.SaveItem(ctx, is); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SyncThreads(ctx, repo, []int{1842}, t0); err != nil {
+		t.Fatal(err)
+	}
+	nudge := proposal.Action{Kind: proposal.ActComment, Target: 1842, Purpose: "nudge", Draft: "Any update?", Reason: "r"}
+	save := func(fp string) {
+		t.Helper()
+		_, err := st.SaveAssessment(ctx, store.Assessment{
+			Repo: repo, Anchor: 1842, Fingerprint: fp, CreatedAt: t0, Outcome: store.OutcomeOK, Attempts: 1,
+			Result: proposal.Assessment{Summary: "s", Blocker: "b", NextStep: "n", Actions: []proposal.Action{nudge},
+				Verdict: &proposal.Verdict{Kind: proposal.ValidBug, Confidence: 0.9, Evidence: []proposal.Evidence{}}},
+		}, "ready")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("fp1")
+	p := poller.New(st, nil, poller.RealClock{}, time.Minute, func() {}, nil)
+	in := NewInbox(st, p, func() {}, func() time.Time { return t0 }, 7*24*time.Hour)
+
+	if rows, _ := in.Threads(ctx, repo, ViewReady); len(rows) != 1 {
+		t.Errorf("ready = %+v", rows)
+	}
+	if rows, _ := in.Threads(ctx, repo, ViewUntriaged); len(rows) != 0 {
+		t.Errorf("untriaged = %+v", rows)
+	}
+	d, err := in.Thread(ctx, repo, 1842)
+	if err != nil || d.Assessment == nil || len(d.Assessment.Proposals) != 1 || d.Assessment.Proposals[0].Decision != store.DecisionPending {
+		t.Fatalf("detail = %+v, %v", d.Assessment, err)
+	}
+	old := d.Assessment.Proposals[0].ID
+	if err := in.Decide(ctx, old, store.DecisionApproved, nil); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := in.Thread(ctx, repo, 1842); d.Assessment.Proposals[0].Decision != store.DecisionApproved {
+		t.Errorf("decision = %s", d.Assessment.Proposals[0].Decision)
+	}
+	save("fp2")
+	if err := in.Decide(ctx, old, store.DecisionRejected, nil); !errors.Is(err, store.ErrStale) {
+		t.Errorf("deciding a stale proposal: err = %v", err)
+	}
+	if err := in.Decide(ctx, old+1, "merge", nil); err == nil {
+		t.Error("an unknown decision was accepted")
+	}
+	if viewOf("replied") != ViewReplied {
+		t.Error("replied threads belong in Authors replied")
 	}
 }

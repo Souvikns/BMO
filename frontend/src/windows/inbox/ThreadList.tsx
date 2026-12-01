@@ -106,7 +106,7 @@ function EmptyList({ view, filtered }: { view: string; filtered: boolean }) {
           ? "Press f to switch tabs."
           : view === "untriaged"
             ? "Every open thread has been looked at."
-            : "Proposals land here once AI triage runs."}
+            : "Nothing here yet. Threads land here as BMO assesses them."}
       </p>
     </div>
   );

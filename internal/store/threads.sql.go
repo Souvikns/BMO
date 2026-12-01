@@ -168,7 +168,7 @@ func (q *Queries) ListItemEvents(ctx context.Context, arg ListItemEventsParams) 
 }
 
 const listItems = `-- name: ListItems :many
-SELECT repo, number, kind, title, body, author, author_association, author_is_bot, state, labels, assignees, comments, url, created_at, updated_at, last_human, draft, additions, deletions, changed_files, ci, files, closes FROM items WHERE repo = ? ORDER BY number
+SELECT repo, number, kind, title, body, author, author_association, author_is_bot, state, labels, assignees, comments, url, created_at, updated_at, last_human, draft, additions, deletions, changed_files, ci, files, closes, review_decision, mergeable, review_requests, reviews, head_sha, head_at FROM items WHERE repo = ? ORDER BY number
 `
 
 func (q *Queries) ListItems(ctx context.Context, repo string) ([]Item, error) {
@@ -204,6 +204,12 @@ func (q *Queries) ListItems(ctx context.Context, repo string) ([]Item, error) {
 			&i.Ci,
 			&i.Files,
 			&i.Closes,
+			&i.ReviewDecision,
+			&i.Mergeable,
+			&i.ReviewRequests,
+			&i.Reviews,
+			&i.HeadSha,
+			&i.HeadAt,
 		); err != nil {
 			return nil, err
 		}
@@ -295,20 +301,27 @@ func (q *Queries) SetLastHuman(ctx context.Context, arg SetLastHumanParams) erro
 
 const setPRDetails = `-- name: SetPRDetails :exec
 UPDATE items
-SET draft = ?, additions = ?, deletions = ?, changed_files = ?, ci = ?, files = ?, closes = ?
+SET draft = ?, additions = ?, deletions = ?, changed_files = ?, ci = ?, files = ?, closes = ?,
+    review_decision = ?, mergeable = ?, review_requests = ?, reviews = ?, head_sha = ?, head_at = ?
 WHERE repo = ? AND number = ?
 `
 
 type SetPRDetailsParams struct {
-	Draft        bool
-	Additions    int64
-	Deletions    int64
-	ChangedFiles int64
-	Ci           string
-	Files        string
-	Closes       string
-	Repo         string
-	Number       int64
+	Draft          bool
+	Additions      int64
+	Deletions      int64
+	ChangedFiles   int64
+	Ci             string
+	Files          string
+	Closes         string
+	ReviewDecision string
+	Mergeable      string
+	ReviewRequests string
+	Reviews        string
+	HeadSha        string
+	HeadAt         sql.NullTime
+	Repo           string
+	Number         int64
 }
 
 func (q *Queries) SetPRDetails(ctx context.Context, arg SetPRDetailsParams) error {
@@ -320,6 +333,12 @@ func (q *Queries) SetPRDetails(ctx context.Context, arg SetPRDetailsParams) erro
 		arg.Ci,
 		arg.Files,
 		arg.Closes,
+		arg.ReviewDecision,
+		arg.Mergeable,
+		arg.ReviewRequests,
+		arg.Reviews,
+		arg.HeadSha,
+		arg.HeadAt,
 		arg.Repo,
 		arg.Number,
 	)

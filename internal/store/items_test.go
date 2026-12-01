@@ -41,6 +41,9 @@ func TestItemsRoundTrip(t *testing.T) {
 	pr.Additions, pr.Deletions, pr.ChangedFiles, pr.CI = 38, 4, 2, "passing"
 	pr.Files = []thread.File{{Path: "src/a.ts", Additions: 38, Deletions: 4}}
 	pr.Closes = []thread.Ref{{Repo: "asyncapi/cli", Number: 1842}}
+	pr.ReviewDecision, pr.Mergeable, pr.HeadSHA, pr.HeadAt = "CHANGES_REQUESTED", "MERGEABLE", "abc123", at.Add(30*time.Minute)
+	pr.ReviewRequests = []string{"souvikns"}
+	pr.Reviews = []thread.Review{{Author: "derberg", State: "CHANGES_REQUESTED", At: at}}
 	if err := s.SavePRDetails(ctx, pr); err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +71,11 @@ func TestItemsRoundTrip(t *testing.T) {
 	if got.Title != "fix: remote refs" || got.CI != "passing" || got.Additions != 38 ||
 		len(got.Files) != 1 || got.Closes[0].Number != 1842 || got.Labels[0] != "bug" {
 		t.Errorf("item = %+v", got)
+	}
+	if got.ReviewDecision != "CHANGES_REQUESTED" || got.Mergeable != "MERGEABLE" || got.HeadSHA != "abc123" ||
+		!got.HeadAt.Equal(at.Add(30*time.Minute)) || got.ReviewRequests[0] != "souvikns" ||
+		len(got.Reviews) != 1 || !got.Reviews[0].At.Equal(at) {
+		t.Errorf("review facts = %+v", got)
 	}
 	if got.LastHuman == nil || got.LastHuman.Author != "souvikns" {
 		t.Errorf("last human = %+v", got.LastHuman)

@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
+	"time"
+
+	gogh "github.com/google/go-github/v93/github"
 
 	"github.com/Souvikns/BMO/internal/thread"
 )
@@ -20,21 +24,30 @@ type PRDetails struct {
 	CI           string // passing, failing, pending, or "" with no checks
 	Files        []thread.File
 	Closes       []thread.Ref
+
+	ReviewDecision string // APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED or ""
+	Mergeable      string // MERGEABLE, CONFLICTING or UNKNOWN
+	ReviewRequests []string
+	Reviews        []thread.Review
+	HeadSHA        string
+	HeadAt         time.Time
 }
 
 // openPRsQuery asks for every open PR's links and details in one query per
-// 50 PRs. REST can't say which issues a PR closes; GraphQL's
+// 25 PRs (50 took about 6 s and GitHub sometimes answered 502). REST can't say which issues a PR closes; GraphQL's
 // closingIssuesReferences covers both "Fixes #N" and links made by hand in
 // the Development sidebar. It is a read-only query.
 const openPRsQuery = `query($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: 50, after: $after) {
+    pullRequests(states: OPEN, first: 25, after: $after) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number isDraft additions deletions changedFiles
-        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+        number isDraft additions deletions changedFiles reviewDecision mergeable headRefOid
+        commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
         files(first: 100) { nodes { path additions deletions } }
         closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } }
+        reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } } } }
+        latestReviews(first: 10) { nodes { author { login } state submittedAt } }
       }
     }
   }
@@ -49,14 +62,18 @@ type openPRsResponse struct {
 					EndCursor   string `json:"endCursor"`
 				} `json:"pageInfo"`
 				Nodes []struct {
-					Number       int  `json:"number"`
-					IsDraft      bool `json:"isDraft"`
-					Additions    int  `json:"additions"`
-					Deletions    int  `json:"deletions"`
-					ChangedFiles int  `json:"changedFiles"`
-					Commits      struct {
+					Number         int    `json:"number"`
+					IsDraft        bool   `json:"isDraft"`
+					Additions      int    `json:"additions"`
+					Deletions      int    `json:"deletions"`
+					ChangedFiles   int    `json:"changedFiles"`
+					ReviewDecision string `json:"reviewDecision"`
+					Mergeable      string `json:"mergeable"`
+					HeadRefOid     string `json:"headRefOid"`
+					Commits        struct {
 						Nodes []struct {
 							Commit struct {
+								CommittedDate     time.Time `json:"committedDate"`
 								StatusCheckRollup *struct {
 									State string `json:"state"`
 								} `json:"statusCheckRollup"`
@@ -74,6 +91,22 @@ type openPRsResponse struct {
 							} `json:"repository"`
 						} `json:"nodes"`
 					} `json:"closingIssuesReferences"`
+					ReviewRequests struct {
+						Nodes []struct {
+							RequestedReviewer struct {
+								Login string `json:"login"`
+							} `json:"requestedReviewer"`
+						} `json:"nodes"`
+					} `json:"reviewRequests"`
+					LatestReviews struct {
+						Nodes []struct {
+							Author struct {
+								Login string `json:"login"`
+							} `json:"author"`
+							State       string    `json:"state"`
+							SubmittedAt time.Time `json:"submittedAt"`
+						} `json:"nodes"`
+					} `json:"latestReviews"`
 				} `json:"nodes"`
 			} `json:"pullRequests"`
 		} `json:"repository"`
@@ -101,9 +134,24 @@ func (c *Client) OpenPRDetails(ctx context.Context, owner, repo string) ([]PRDet
 				Number: n.Number, Draft: n.IsDraft, Additions: n.Additions,
 				Deletions: n.Deletions, ChangedFiles: n.ChangedFiles,
 				Files: []thread.File{}, Closes: []thread.Ref{},
+				ReviewDecision: n.ReviewDecision, Mergeable: n.Mergeable, HeadSHA: n.HeadRefOid,
+				ReviewRequests: []string{}, Reviews: []thread.Review{},
 			}
-			if len(n.Commits.Nodes) > 0 && n.Commits.Nodes[0].Commit.StatusCheckRollup != nil {
-				d.CI = ciState(n.Commits.Nodes[0].Commit.StatusCheckRollup.State)
+			if len(n.Commits.Nodes) > 0 {
+				c := n.Commits.Nodes[0].Commit
+				d.HeadAt = c.CommittedDate
+				if c.StatusCheckRollup != nil {
+					d.CI = ciState(c.StatusCheckRollup.State)
+				}
+			}
+			for _, rr := range n.ReviewRequests.Nodes {
+				// Team requests have no login; BMO only tracks people.
+				if rr.RequestedReviewer.Login != "" {
+					d.ReviewRequests = append(d.ReviewRequests, rr.RequestedReviewer.Login)
+				}
+			}
+			for _, r := range n.LatestReviews.Nodes {
+				d.Reviews = append(d.Reviews, thread.Review{Author: r.Author.Login, State: r.State, At: r.SubmittedAt})
 			}
 			if n.Files != nil {
 				d.Files = append(d.Files, n.Files.Nodes...)
@@ -134,14 +182,40 @@ func ciState(s string) string {
 	return ""
 }
 
+// graphqlAttempts is how many times a GraphQL query is tried when GitHub
+// answers 502, 503 or 504, which it does now and then for heavy queries.
+const graphqlAttempts = 3
+
 // graphql runs a read-only GraphQL query through the same client (and
 // token) as the REST calls. GraphQL reports errors in the body with a 200.
 func (c *Client) graphql(ctx context.Context, query string, vars map[string]any, out *openPRsResponse) error {
+	wait := c.retryWait
+	for attempt := 1; ; attempt++ {
+		err := c.graphqlOnce(ctx, query, vars, out)
+		if err == nil || attempt == graphqlAttempts || !serverError(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+		wait *= 2
+	}
+}
+
+func (c *Client) graphqlOnce(ctx context.Context, query string, vars map[string]any, out *openPRsResponse) error {
 	req, err := c.api.NewRequest(ctx, "POST", "graphql", map[string]any{"query": query, "variables": vars})
 	if err != nil {
 		return err
 	}
+	*out = openPRsResponse{}
 	if _, err := c.api.Do(req, out); err != nil {
+		var ghErr *gogh.ErrorResponse
+		if errors.As(err, &ghErr) && ghErr.Response != nil {
+			// go-github's message includes the full URL; the status is what matters.
+			return &serverStatus{code: ghErr.Response.StatusCode}
+		}
 		return err
 	}
 	if len(out.Errors) > 0 {
@@ -152,4 +226,17 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any,
 		return errors.New("graphql: " + strings.Join(msgs, "; "))
 	}
 	return nil
+}
+
+// serverStatus is a GraphQL call GitHub answered with an HTTP error.
+type serverStatus struct{ code int }
+
+func (e *serverStatus) Error() string {
+	return fmt.Sprintf("GitHub answered %d %s", e.code, http.StatusText(e.code))
+}
+
+// serverError reports whether err is a GitHub 502, 503 or 504, worth retrying.
+func serverError(err error) bool {
+	var s *serverStatus
+	return errors.As(err, &s) && (s.code == http.StatusBadGateway || s.code == http.StatusServiceUnavailable || s.code == http.StatusGatewayTimeout)
 }

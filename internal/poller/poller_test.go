@@ -40,7 +40,7 @@ func TestPollerPasses(t *testing.T) {
 	src := &fakeSource{items: []thread.Item{item(1, thread.Issue, thread.Open, t0)}}
 	clock := &fakeClock{now: t0, fire: make(chan time.Time)}
 	var changes atomic.Int32
-	p := New(st, func(context.Context) (Source, error) { return src, nil }, clock, 5*time.Minute, func() { changes.Add(1) })
+	p := New(st, func(context.Context) (Source, error) { return src, nil }, clock, 5*time.Minute, func() { changes.Add(1) }, nil)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -82,7 +82,7 @@ func TestPollerRetriesSource(t *testing.T) {
 			return nil, errors.New("gh isn't installed")
 		}
 		return src, nil
-	}, clock, time.Minute, func() {})
+	}, clock, time.Minute, func() {}, nil)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

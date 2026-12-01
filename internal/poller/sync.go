@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Souvikns/BMO/internal/github"
@@ -17,12 +18,14 @@ import (
 	"github.com/Souvikns/BMO/internal/thread"
 )
 
-// Source is the GitHub reads a sync needs. *github.Client implements it.
+// Source is the GitHub reads a sync and triage need. *github.Client implements it.
 type Source interface {
 	ListItems(ctx context.Context, owner, repo string, since time.Time) ([]thread.Item, error)
 	GetItem(ctx context.Context, owner, repo string, number int) (thread.Item, error)
 	Timeline(ctx context.Context, owner, repo string, number int) ([]thread.Event, error)
 	OpenPRDetails(ctx context.Context, owner, repo string) ([]github.PRDetails, error)
+	PRDiff(ctx context.Context, owner, repo string, number int) (string, error)
+	SearchIssues(ctx context.Context, owner, repo string, words []string) ([]thread.Item, error)
 }
 
 // timelineWorkers caps parallel timeline fetches, to stay clear of GitHub's
@@ -35,9 +38,14 @@ type Result struct {
 	Threads int // open threads after regrouping
 }
 
+// Progress reports a sync's per-item step: done of total timelines fetched,
+// and the number of the item that just finished. It may be called from
+// several goroutines at once.
+type Progress func(done, total, number int)
+
 // Sync brings one repo up to date. The first sync loads every open issue
-// and PR; later ones load only what changed since the cursor.
-func Sync(ctx context.Context, src Source, st *store.Store, repo string, now time.Time) (Result, error) {
+// and PR; later ones load only what changed since the cursor. progress may be nil.
+func Sync(ctx context.Context, src Source, st *store.Store, repo string, now time.Time, progress Progress) (Result, error) {
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok {
 		return Result{}, fmt.Errorf("sync %q: not owner/name", repo)
@@ -69,7 +77,7 @@ func Sync(ctx context.Context, src Source, st *store.Store, repo string, now tim
 		}
 		changed = append(changed, it.Number)
 	}
-	if err := saveTimelines(ctx, src, st, owner, name, changed); err != nil {
+	if err := saveTimelines(ctx, src, st, owner, name, changed, progress); err != nil {
 		return Result{}, err
 	}
 
@@ -104,11 +112,12 @@ func Sync(ctx context.Context, src Source, st *store.Store, repo string, now tim
 	return Result{Changed: len(changed), Threads: len(threads)}, nil
 }
 
-func saveTimelines(ctx context.Context, src Source, st *store.Store, owner, name string, numbers []int) error {
+func saveTimelines(ctx context.Context, src Source, st *store.Store, owner, name string, numbers []int, progress Progress) error {
 	repo := owner + "/" + name
 	sem := make(chan struct{}, timelineWorkers)
 	errs := make([]error, len(numbers))
 	var wg sync.WaitGroup
+	var done atomic.Int32
 	for i, n := range numbers {
 		wg.Go(func() {
 			sem <- struct{}{}
@@ -118,6 +127,9 @@ func saveTimelines(ctx context.Context, src Source, st *store.Store, owner, name
 				err = st.ReplaceEvents(ctx, repo, n, events)
 			}
 			errs[i] = err
+			if progress != nil {
+				progress(int(done.Add(1)), len(numbers), n)
+			}
 		})
 	}
 	wg.Wait()
@@ -140,6 +152,8 @@ func savePRDetails(ctx context.Context, src Source, st *store.Store, repo, owner
 		err := st.SavePRDetails(ctx, thread.Item{
 			Repo: repo, Number: d.Number, Draft: d.Draft, Additions: d.Additions, Deletions: d.Deletions,
 			ChangedFiles: d.ChangedFiles, CI: d.CI, Files: d.Files, Closes: d.Closes,
+			ReviewDecision: d.ReviewDecision, Mergeable: d.Mergeable, ReviewRequests: d.ReviewRequests,
+			Reviews: d.Reviews, HeadSHA: d.HeadSHA, HeadAt: d.HeadAt,
 		})
 		if err != nil {
 			return err
@@ -166,5 +180,5 @@ func fetchMissing(ctx context.Context, src Source, st *store.Store, owner, name 
 		}
 		found = append(found, n)
 	}
-	return saveTimelines(ctx, src, st, owner, name, found)
+	return saveTimelines(ctx, src, st, owner, name, found, nil)
 }

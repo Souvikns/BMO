@@ -2,9 +2,10 @@ import { Browser } from "@wailsio/runtime";
 import { cn } from "cn";
 import { Keycap } from "@/components/Keycap";
 import type { Detail } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
-import { Chip } from "./bits";
+import { Chip, CI } from "./bits";
 import { ChangesTab, IssueTab } from "./ItemTabs";
 import { PeopleTab } from "./PeopleTab";
+import { ProposalsPane } from "./ProposalsPane";
 import { StoryTab } from "./StoryTab";
 import { type Tab, useData, useNav } from "./store";
 
@@ -86,11 +87,8 @@ export function ThreadDetail() {
           {current === "changes" && <ChangesTab detail={detail} />}
           {current === "people" && <PeopleTab detail={detail} />}
         </div>
-        <aside className="w-72 shrink-0 overflow-y-auto border-border border-l px-4 py-5">
-          <p className="mb-2 font-semibold text-sm">Proposals</p>
-          <div className="rounded-lg border border-border border-dashed p-4 text-muted-foreground text-sm">
-            No proposals yet. BMO drafts them once AI triage is turned on.
-          </div>
+        <aside className="w-96 shrink-0 overflow-y-auto border-border border-l px-4 py-5">
+          <ProposalsPane detail={detail} />
         </aside>
       </div>
 
@@ -116,7 +114,7 @@ function Members({ detail }: { detail: Detail }) {
       {issue && prs.length > 0 && <span className="text-muted-foreground">→</span>}
       {prs.map((p) => (
         <Chip key={p.number}>
-          PR #{p.number} · {p.draft ? "draft" : "open"} · {p.ci ? `CI ${p.ci}` : "no checks"}
+          PR #{p.number} · {p.draft ? "draft" : "open"} · <CI state={p.ci} />
         </Chip>
       ))}
       {detail.rogue && <span className="text-muted-foreground">→ no linked issue</span>}

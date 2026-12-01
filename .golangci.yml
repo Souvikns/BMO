@@ -48,6 +48,13 @@ linters:
               desc: thread works on data it's given; it never calls GitHub
             - pkg: github.com/Souvikns/BMO/internal/store
               desc: thread works on data it's given; it never touches the database
+        clone-is-standalone:
+          files: ["**/internal/clone/**"]
+          deny:
+            - pkg: github.com/Souvikns/BMO/internal/github
+              desc: clone runs git; it never calls the GitHub API
+            - pkg: github.com/Souvikns/BMO/internal/store
+              desc: clone keeps files on disk; it never touches the database
         app-is-the-top:
           files: ["$all", "!**/main.go", "!**/internal/app/**"]
           deny:

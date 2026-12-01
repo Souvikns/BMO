@@ -9,6 +9,29 @@ import (
 	"time"
 )
 
+type AssessmentRow struct {
+	ID           int64
+	Repo         string
+	Anchor       int64
+	Fingerprint  string
+	CreatedAt    time.Time
+	Outcome      string
+	Error        string
+	Model        string
+	Attempts     int64
+	Cost         float64
+	InputTokens  int64
+	OutputTokens int64
+	Move         string
+	Result       string
+	Prompt       string
+	Trimmed      string
+	NoCode       string
+	CodeAt       string
+	Stale        bool
+	Pass         string
+}
+
 type Item struct {
 	Repo              string
 	Number            int64
@@ -33,6 +56,12 @@ type Item struct {
 	Ci                string
 	Files             string
 	Closes            string
+	ReviewDecision    string
+	Mergeable         string
+	ReviewRequests    string
+	Reviews           string
+	HeadSha           string
+	HeadAt            sql.NullTime
 }
 
 type ItemEvent struct {
@@ -47,6 +76,23 @@ type ItemEvent struct {
 	Body        string
 	Detail      string
 	Ref         string
+}
+
+type PrDiff struct {
+	Repo    string
+	Number  int64
+	HeadSha string
+	Diff    string
+}
+
+type ProposalRow struct {
+	ID           int64
+	AssessmentID int64
+	Seq          int64
+	Action       string
+	Decision     string
+	Edited       string
+	DecidedAt    sql.NullTime
 }
 
 type RepoLabel struct {

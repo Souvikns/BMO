@@ -38,6 +38,7 @@
   --attention: #b4540a; /* process gaps: rogue PRs, unanswered questions */
   --attention-soft: #fdf3ea;
   --passing: #2e7d32; /* a passing check */
+  --pending: #a16207; /* checks still running */
 }
 
 @theme inline {
@@ -67,6 +68,7 @@
   --color-attention: var(--attention);
   --color-attention-soft: var(--attention-soft);
   --color-passing: var(--passing);
+  --color-pending: var(--pending);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -142,4 +144,17 @@
   .markdown hr {
     @apply border-border;
   }
+}
+
+/*
+ * The windows have no title bar (main.go): the top strip of each window is
+ * drawn by the app, leaves room for the traffic lights, and drags the window.
+ * Controls inside it stay clickable.
+ */
+.titlebar {
+  --wails-draggable: drag;
+  user-select: none;
+}
+.titlebar :is(button, a, input, select, textarea, [role="button"]) {
+  --wails-draggable: no-drag;
 }

@@ -28,7 +28,7 @@ func TestIntegrationSync(t *testing.T) {
 	st := openStore(t)
 
 	start := time.Now()
-	res, err := Sync(ctx, c, st, repo, time.Now())
+	res, err := Sync(ctx, c, st, repo, time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestIntegrationSync(t *testing.T) {
 	}
 
 	start = time.Now()
-	res, err = Sync(ctx, c, st, repo, time.Now())
+	res, err = Sync(ctx, c, st, repo, time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

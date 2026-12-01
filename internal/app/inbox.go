@@ -5,22 +5,26 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Souvikns/BMO/internal/poller"
+	"github.com/Souvikns/BMO/internal/proposal"
 	"github.com/Souvikns/BMO/internal/store"
 	"github.com/Souvikns/BMO/internal/thread"
 )
 
 // Inbox backs the inbox window: view counts, thread lists and thread detail.
 type Inbox struct {
-	store     *store.Store
-	poller    *poller.Poller
-	openRepos func()
+	store      *store.Store
+	poller     *poller.Poller
+	openRepos  func()
+	now        func() time.Time
+	stallAfter time.Duration
 }
 
 // NewInbox returns the inbox service. openRepos shows the Watched Repos window.
-func NewInbox(st *store.Store, p *poller.Poller, openRepos func()) *Inbox {
-	return &Inbox{store: st, poller: p, openRepos: openRepos}
+func NewInbox(st *store.Store, p *poller.Poller, openRepos func(), now func() time.Time, stallAfter time.Duration) *Inbox {
+	return &Inbox{store: st, poller: p, openRepos: openRepos, now: now, stallAfter: stallAfter}
 }
 
 // Views, as the sidebar names them (docs/ux-spec.md §5).
@@ -43,6 +47,8 @@ func viewOf(state string) string {
 		return ViewReady
 	case "waiting_author":
 		return ViewWaiting
+	case "replied":
+		return ViewReplied
 	case "snoozed":
 		return ViewSnoozed
 	case "done":
@@ -111,10 +117,43 @@ type PRDetail struct {
 // Detail is one thread, fully.
 type Detail struct {
 	Row
-	Issue  *thread.Item    `json:"issue"`
-	PRs    []PRDetail      `json:"prDetails"`
-	Story  []thread.Event  `json:"story"`
-	People []thread.Person `json:"people"`
+	Issue      *thread.Item    `json:"issue"`
+	PRs        []PRDetail      `json:"prDetails"`
+	Story      []thread.Event  `json:"story"`
+	People     []thread.Person `json:"people"`
+	Move       thread.Move     `json:"move"`       // worked out now, from facts
+	Assessment *AssessmentView `json:"assessment"` // nil before the first assessment
+}
+
+// ProposalView is one proposed action and the maintainer's decision.
+type ProposalView struct {
+	ID       int64            `json:"id"`
+	Action   proposal.Action  `json:"action"`
+	Edited   *proposal.Action `json:"edited"`
+	Decision string           `json:"decision"`
+}
+
+// AssessmentView is a thread's current assessment as the Proposals pane shows it.
+type AssessmentView struct {
+	Pass          string            `json:"pass"`          // quick or deep
+	Report        string            `json:"report"`        // what the reporter claims, from a quick pass
+	DeepQueued    bool              `json:"deepQueued"`    // a deep look was asked for and hasn't run yet
+	DeepSuggested bool              `json:"deepSuggested"` // a bug report or open PR the quick pass can't settle
+	Outcome       string            `json:"outcome"`       // ok, unreadable or tool_use
+	CreatedAt     string            `json:"createdAt"`
+	Stale         bool              `json:"stale"`
+	Summary       string            `json:"summary"`
+	Verdict       *proposal.Verdict `json:"verdict"`
+	Blocker       string            `json:"blocker"`
+	NextStep      string            `json:"nextStep"`
+	Move          thread.Move       `json:"move"` // as it was when assessed
+	Proposals     []ProposalView    `json:"proposals"`
+	Model         string            `json:"model"`
+	Attempts      int               `json:"attempts"`
+	Cost          float64           `json:"cost"`
+	NoCode        string            `json:"noCode"`
+	CodeAt        string            `json:"codeAt"`
+	Prompt        string            `json:"prompt"`
 }
 
 // Overview returns sync status and per-repo view counts.
@@ -206,7 +245,43 @@ func (i *Inbox) Thread(ctx context.Context, repo string, anchor int) (Detail, er
 	for _, p := range t.PRs {
 		d.PRs = append(d.PRs, PRDetail{Item: p, Checks: thread.Checks(p, t.Issue)})
 	}
+	d.Move = thread.WhoseMove(t, i.now(), i.stallAfter)
+	if d.Assessment, err = i.assessment(ctx, t); err != nil {
+		return Detail{}, err
+	}
 	return d, nil
+}
+
+// assessment loads a thread's current assessment, or nil when it has none.
+func (i *Inbox) assessment(ctx context.Context, t thread.Thread) (*AssessmentView, error) {
+	a, props, ok, err := i.store.LatestAssessment(ctx, t.Repo, t.Anchor)
+	if err != nil || !ok {
+		return nil, err
+	}
+	mark := store.TriageMark{Fingerprint: a.Fingerprint, Pass: a.Pass, Outcome: a.Outcome, Report: a.Result.Report}
+	v := &AssessmentView{
+		Pass: string(a.Pass), Report: string(a.Result.Report),
+		DeepQueued: i.poller.DeepRequested(t.Repo, t.Anchor), DeepSuggested: poller.WantsDeep(t, mark),
+		Outcome: a.Outcome, CreatedAt: a.CreatedAt.UTC().Format(time.RFC3339), Stale: a.Stale,
+		Summary: a.Result.Summary, Verdict: a.Result.Verdict, Blocker: a.Result.Blocker, NextStep: a.Result.NextStep,
+		Move: a.Move, Proposals: make([]ProposalView, 0, len(props)), Model: a.Model, Attempts: a.Attempts,
+		Cost: a.Cost, NoCode: a.NoCode, CodeAt: a.CodeAt, Prompt: a.Prompt,
+	}
+	for _, p := range props {
+		v.Proposals = append(v.Proposals, ProposalView{ID: p.ID, Action: p.Action, Edited: p.Edited, Decision: p.Decision})
+	}
+	return v, nil
+}
+
+// Decide records a decision on a proposal: approved, edited (with the edited
+// action) or rejected. Nothing is sent to GitHub yet.
+func (i *Inbox) Decide(ctx context.Context, proposalID int64, decision string, edited *proposal.Action) error {
+	return i.store.DecideProposal(ctx, proposalID, decision, edited, i.now())
+}
+
+// DeepLook asks for a deep assessment of a thread: code, diffs and GitHub's duplicate search.
+func (i *Inbox) DeepLook(repo string, anchor int) {
+	i.poller.DeepLook(repo, anchor)
 }
 
 // OpenWatchedRepos shows the Watched Repos window, where repos are added.
