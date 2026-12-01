@@ -57,10 +57,10 @@ vendor's cloud and are tied to one AI provider. BMO:
 | Layer | Choice | Notes |
 | --- | --- | --- |
 | Shell | Wails v3 tray app (Go + React) | Launches at login and runs in the background. v3 is in beta, so pin the exact version |
-| Storage | Local SQLite | Items, cursors, proposals, audit log |
-| GitHub auth | OAuth device flow, or reuse the `gh` token | Device flow needs only a public client ID, so there's no secret to ship |
+| Storage | Local SQLite | Watched repos, label profiles, threads, cursors, proposals, audit log |
+| GitHub auth | The user's `gh` login | BMO runs `gh auth token` each time it needs the token and never stores it. No OAuth app, no client ID |
 | Events | Polling with a per-repo `since` cursor | Conditional (ETag) requests, and it catches up after sleep |
-| AI engine | OpenCode headless (`opencode serve`) | v2 SDK for structured output. Pin the version and wrap it in an adapter |
+| AI engine | The `opencode` CLI (`opencode run`), one isolated call per thread | Pinned to 2.3.x and wrapped in `internal/engine`. See `docs/specs/2026-12-01-engine-design.md` |
 | Model | Open-weight, chosen by the user | Hosted (OpenRouter, Groq, Together) or local (Ollama, LM Studio) |
 | Agent | A custom OpenCode triage agent with **no tools** | `edit`, `bash` and `webfetch` are denied. The context is pre-fetched into the prompt, and the model returns proposals only |
 | Executor | The Go app | Holds the token and runs approved actions only |
@@ -76,12 +76,12 @@ vendor's cloud and are tied to one AI provider. BMO:
 | Concern | Choice | Why |
 | --- | --- | --- |
 | GitHub API | `google/go-github` + `gregjones/httpcache` | ETag caching, and 304 responses don't count against the rate limit |
-| Login | `cli/oauth` (device flow), or `gh auth token` | The same library the `gh` CLI uses, with no client secret |
-| Secrets | `zalando/go-keyring` | Token kept in the macOS Keychain, never in SQLite |
+| Login | `gh auth token` via `os/exec` | Reuses the login the maintainer already has. Needs the `repo` (or `public_repo`) and `read:org` scopes |
+| Secrets | `zalando/go-keyring` | Only for the optional Anthropic API key, kept in the macOS Keychain, never in SQLite. The GitHub token is never stored |
 | Database | `modernc.org/sqlite` + `sqlc` + `goose` | Pure Go (no CGO), typed queries, versioned migrations |
 | Scheduler | Goroutines, a ticker and a bounded worker pool | Polls each repo, debounces, caps concurrent model runs |
-| OpenCode client | `sst/opencode-sdk-go`, or generated with `oapi-codegen` | Check the Go SDK supports v2 structured output; generate a client if not |
-| OpenCode process | Spawn `opencode serve` on a random localhost port with `OPENCODE_SERVER_PASSWORD` | Show setup help if it's missing or too old |
+| OpenCode client | None: `os/exec` runs `opencode run --format json` | No SDK to track between versions; the engine parses the JSON event stream |
+| OpenCode process | One short-lived, isolated process per call, killed as a group on timeout | Own config dir, empty working dir, every permission denied. Show setup help if it's missing or too old |
 | Proposal validation | Go structs + strict JSON decoding + retries | Malformed output never reaches the inbox |
 | Autostart | macOS LaunchAgent (for example `emersion/go-autostart`) | |
 
@@ -132,7 +132,7 @@ vendor's cloud and are tied to one AI provider. BMO:
 
 ## GitHub auth decision
 
-User login (device flow or `gh`) plus polling, **not** a GitHub App.
+The user's `gh` login plus polling, **not** a GitHub App or BMO's own OAuth app.
 
 - A GitHub App needs a public webhook and a private key, which can't be shipped in an open-source app.
 - A human approves every action, so posting as the maintainer is honest.
@@ -166,4 +166,4 @@ User login (device flow or `gh`) plus polling, **not** a GitHub App.
 - [ ] Shortlist 2–3 open models and test their structured-output reliability on real AsyncAPI issues
 - [ ] Poller with ETag and cursor for one repo
 - [ ] Approval inbox UX (see the UX spec)
-- [ ] Wails v3 tray app on macOS that spawns `opencode serve` and shows one proposal end to end
+- [ ] Wails v3 tray app on macOS that runs `opencode` and shows one proposal end to end

@@ -11,13 +11,17 @@ keyboard-first inbox and a daily habit of reaching inbox zero in about 10 minute
 
 ## 1. What BMO does, in plain steps
 
-1. **Watches** the chosen repos while the laptop is on, polling every few minutes.
-2. **Reads** each new issue or PR: body, thread, labels, templates, CONTRIBUTING, similar past issues.
-3. **Drafts proposals**, each with a reason: a label, a reply, a possible duplicate, a PR process check.
-4. **Shows them in an inbox.** One row per item. `a` approves, `e` edits, `x` rejects, `s` snoozes.
-5. **Acts as you**, after a 10-second undo window: applies labels, posts the reply, closes or links.
-6. **Follows up.** Asking for info parks the item. It comes back when the author replies or a timer runs out.
-7. **Learns.** Edits and rejections teach the repo profile. Accurate actions (labels only) can earn Auto.
+1. **Watches** the chosen repos while the laptop is on, polling every few minutes. Issues and PRs are both in scope for v1.
+2. **Groups them into threads.** A thread is an issue plus the PRs linked to it. A PR with no linked issue is a
+   **rogue PR** and is a thread on its own (see §4a).
+3. **Reads** each thread: issue and PR bodies, comments, the timeline, labels, assignees, CI, the diff,
+   templates, CONTRIBUTING, CODEOWNERS and similar past issues.
+4. **Drafts proposals**, each with a reason and a target (the issue or one of its PRs): a label, a reply,
+   an assignment, a review request, a possible duplicate, a PR process check.
+5. **Shows them in an inbox.** One row per thread. `a` approves, `e` edits, `x` rejects, `s` snoozes.
+6. **Acts as you**, after a 10-second undo window: applies labels, posts the reply, assigns, closes or links.
+7. **Follows up.** Asking for info parks the thread. It comes back when the author replies or a timer runs out.
+8. **Learns.** Edits and rejections teach the repo profile. Accurate actions (labels only) can earn Auto.
 
 ## 2. What BMO does on your behalf (the automation boundary)
 
@@ -53,7 +57,12 @@ Levels: **Auto (earned)** · **One key** (a one-keystroke approval) · **Draft**
 | First response to a newcomer | Drafts a welcome that points to the right doc or channel | Draft |
 | Support question in the tracker | Drafts an answer with doc links, or a redirect to Slack or Discussions | Draft |
 | PR summary and risk flags | Summarises the diff, flags risky files, checks CONTRIBUTING | Private note |
-| PR process checks (linked issue, assigned first, conventional title, tests) | Drafts a request-changes comment listing the failed checks | One key |
+| PR process checks (linked issue, assigned first, template filled, conventional title, tests, CI) | Drafts a polite comment listing the failed checks | One key |
+| Rogue PR (no linked issue) | Searches open and closed issues for the closest match and drafts "could you link #N?" | Draft |
+| Unanswered "can I take this?" | Spots a contributor who asked to work on an issue and got no maintainer answer; proposes assigning them | One key |
+| PR linked to an issue | Proposes copying the issue's labels to the PR, and a note on the issue so people waiting on it see the PR | One key / Draft |
+| Competing PRs on one issue | Flags them side by side in the thread; the maintainer picks | Human only |
+| Review request | Proposes requesting review from the CODEOWNER of the changed paths | One key |
 | Low-effort or AI-generated PR signal | Lists the reasons privately | Private note, never posted |
 | `good first issue` | Proposes it for small, well-scoped fixes (the Glee rule is under 10 lines) | One key |
 | Possible security report | Urgent alert. Drafts a move to private vulnerability reporting | Draft, urgent |
@@ -63,9 +72,10 @@ Levels: **Auto (earned)** · **One key** (a one-keystroke approval) · **Draft**
 
 ## 4. UX principles
 
-1. **The unit is the item, not the action.** One row per issue or PR, with all its proposals
-   bundled. Approve them all, or switch individual ones on and off with 1–9. Batching by
-   action type is still available as a saved filter ("label-only proposals").
+1. **The unit is the thread, not the action.** One row per issue together with its linked PRs
+   (or per rogue PR), with all its proposals bundled. Each proposal names its target (`ISSUE #1842`,
+   `PR #1851`). Approve them all, or switch individual ones on and off with 1–9. Batching by
+   action type is still available as a filter ("label-only proposals").
 2. **Show the reason next to every proposal**, with evidence: a quoted template field, a
    duplicate side by side, a file path. If it can't be checked in about 2 seconds, it isn't ready.
 3. **Keyboard first, mouse never required.** `⌘K` opens everything else, and `?` shows all keys.
@@ -74,19 +84,56 @@ Levels: **Auto (earned)** · **One key** (a one-keystroke approval) · **Draft**
 5. **Private by default, public by decision.** Only approved text reaches GitHub.
 6. **Trust is earned per repo and per action.** Everything starts at Suggest. Comments and
    closes can never be automatic.
-7. **Done means done until something changes.** A new reply or a timer brings the item back
+7. **Done means done until something changes.** A new reply, a new or updated PR, or a timer brings the thread back
    with a fresh proposal.
-8. **Be honest about uncertainty.** A low-confidence item goes to "Needs you" with a
+8. **Be honest about uncertainty.** A low-confidence thread goes to "Needs your judgment" with a
    question ("bug or support?"), not a weak guess.
 9. **Batch on a calm cadence, alert on emergencies.** One digest notification per sync. The
    only interruption is a possible security report.
 10. **Respect the reporter.** Kind, specific wording, gentler with first-time contributors. Never
     post anything that reads like a bot unless the user wants it to.
 
-## 5. Item lifecycle (state machine)
+## 4a. Threads
+
+**What goes in a thread**
+- An issue plus every **open** PR linked to it. An issue with no PRs is a thread of one.
+- A PR is linked to an issue when GitHub reports it (a closing keyword such as "Fixes #1842" in the PR
+  body, or a manual link in the Development sidebar). A plain mention ("see #1842") is not a link; it
+  shows in the Story as a reference.
+- A PR that closes several issues joins the thread of the first one it names. The others are shown
+  as references.
+- A PR linked to an issue in another repo is not rogue. It forms its own thread in its own repo, with
+  the cross-repo link shown.
+- **Rogue PR:** an open PR with no linked issue. It is a thread on its own and gets the rogue checks.
+- Closed and merged PRs stay in the Story as history but don't count as members.
+
+**What BMO works out without the model** (plain Go over GitHub data; cheap and checkable)
+- links between issues and PRs, rogue PRs, and competing PRs (two or more open PRs on one issue)
+- CI status, draft or open, diff size (+/− lines, files)
+- first contribution to the repo or the org, the author's merged PRs in the org
+- assignees, and whether a maintainer has commented since the author's last comment
+- CODEOWNERS for the changed paths
+- CONTRIBUTING checks that are mechanical: linked issue, author assigned first, conventional title,
+  tests touched, CI passing
+- candidate issues for a rogue PR (a GitHub search on its title and changed paths)
+- bot comments, which are hidden by default
+
+**What the model judges** (from the context above; it still has no tools)
+- "BMO's read": a short summary of where the thread stands and what's blocking it
+- "What the PR does": a plain summary of the diff
+- whether a comment is someone asking to work on the issue
+- which candidate issue, if any, a rogue PR belongs to
+- whether the PR template sections are really filled in
+- low-effort signals (private only)
+- the proposals and their drafts
+
+## 5. Thread lifecycle (state machine)
+
+The thread is what moves between states. A change to **any** member (the issue or one of its PRs)
+brings the thread back for re-analysis.
 
 ```
-New issue/PR --polled--> AI analyzing --drafted--> Ready for you --> [Your call]
+New thread --polled--> AI analyzing --drafted--> Ready for you --> [Your call]
                               ^                                      |  |  |
                               |                 ask info (approved)  |  |  | approve
                               +--author replies or timer ends-- Waiting on author
@@ -99,9 +146,13 @@ Done --new activity--> AI analyzing
 Ready for you --snooze--> Snoozed --timer--> Ready for you
 ```
 
-States stored per item: `new`, `analyzing`, `ready`, `needs_you`, `waiting_author`,
-`snoozed`, `sending`, `done`. A `ready` proposal becomes `stale` when the item
-changes before it is approved.
+States stored per thread: `new`, `analyzing`, `ready`, `needs_you`, `waiting_author`,
+`snoozed`, `sending`, `done`. A `ready` proposal becomes `stale` when its target (or any
+member of the thread) changes before it is approved.
+
+The sidebar names these states for people: `needs_you` → **Needs your judgment**, `ready` →
+**Ready to approve**, a `waiting_author` thread whose author replied → **Authors replied**,
+`waiting_author` → **Waiting on authors**, `done` today → **Done today**.
 
 ## 6. Windows
 
@@ -111,123 +162,179 @@ one Settings window.
 
 ### 6.1 Tray popover (menu bar)
 
-Job: answer "do I need to look?" in one second.
+Job: answer "do I need to look?" in one second. It is a small window attached to the tray icon,
+not a plain menu.
+
+![Tray popover and icon states](wireframes/tray-popover.png)
 
 ```
-┌──────────────────────────────────────┐
-│ 10 items need you                    │
-│ Synced 2 min ago · next sync 14:32   │
-│ ┌───────┐ ┌──────────┐ ┌─────────┐   │
-│ │ 7     │ │ 3        │ │ 2       │   │
-│ │ Ready │ │ Needs you│ │ Replies │   │
-│ └───────┘ └──────────┘ └─────────┘   │
-│ asyncapi/cli            6 · 1 reply  │
-│ asyncapi/generator      4            │
-│ asyncapi/glee           0 · caught up│
-│ ──────────────────────────────────── │
-│ ▸ Open Inbox                  ⌘⇧T    │
-│   Sync now                           │
-│   Pause triage…   1 h · until tmrw   │
-│   Settings                    ⌘,     │
-│   Quit                               │
-└──────────────────────────────────────┘
+┌──────────────────────────────────────────────┐
+│ ┌ Possible security report ────────────────┐ │   ← only when there is one
+│ │ asyncapi/cli #1845 · opened 4 min ago ·   │ │
+│ │ Review now                                │ │
+│ └───────────────────────────────────────────┘ │
+│ (bmo) 10 things need you                      │
+│       Synced 2 min ago · next sync 12:32      │
+│ Needs your judgment                        3  │
+│ Ready to approve                           5  │
+│ Authors replied                            2  │
+│ Waiting on authors                         5  │   ← muted; not counted in "need you"
+│ Rogue PRs (no linked issue)                2  │   ← amber count
+│ ───────────────────────────────────────────── │
+│ REPOS                                         │
+│ asyncapi/cli                               6  │
+│ asyncapi/generator                         4  │
+│ asyncapi/glee                  all caught up  │
+│ Today: 14 handled · 3 labels applied automatically │
+│ ───────────────────────────────────────────── │
+│ ▸ Open Inbox                           ⌘⇧T    │
+│   Sync now                                    │
+│   Pause BMO…              1 h · until tomorrow│
+│   Settings                              ⌘,    │
+│   Quit BMO                                    │
+└──────────────────────────────────────────────┘
 ```
 
-- Badge = the number of items that need the user. **Red only** for a possible security report, with a
-  banner above the counts: "asyncapi/cli #1845 may be a vulnerability report — review now".
-- States: syncing (spinner), offline (dimmed, "catching up when online"),
-  OpenCode down (warning with a Fix button), paused (pause glyph), rate-limited ("next sync 14:32").
+- "Need you" = Needs your judgment + Ready to approve + Authors replied. Waiting on authors is shown
+  but not counted. Rogue PRs is a cross-cutting count (they are already inside the other counts).
+- Clicking a view or repo opens the Inbox on it. The security banner opens that thread.
+- The banner sits above everything else; counts, repos and actions stay the same.
 - Closing the Inbox window never quits the app. `⌘⇧T` is a global hotkey.
 
-### 6.2 First run (one window, five steps)
+**Menu bar icon states** (the mascot glyph plus an optional count):
 
-Job: from install to the first useful proposal in under 5 minutes, building trust before anything touches GitHub.
+| State | Icon |
+| --- | --- |
+| Items waiting | glyph + count ("10") |
+| All caught up | glyph alone |
+| Syncing | hollow/spinning glyph + count |
+| Paused | dimmed glyph + pause bars |
+| Offline | dimmed glyph |
+| Engine down | glyph + "!" · clicking opens the fix |
+| Security report | red glyph + count on a red pill (the only use of red) |
 
-1. **Engine check.** Find `opencode` on PATH and check the version. If missing, show a copy-paste install command and a Re-check button.
-2. **Sign in to GitHub.** Device flow, or "Use my `gh` login" if it's detected.
-3. **Pick repos.** Repos where the user has triage permission or higher, sorted by activity, with weekly volume. Nothing pre-selected.
-4. **Pick a model.** Hosted by default, local optional. A live test on one real recent issue shows the proposal it would make.
-5. **Learn the repo.** Read the labels, templates, CONTRIBUTING, saved replies and the last ~50 triaged items, then show the result for confirmation.
+Rate limits show in the popover as "next sync 12:32", not as an icon state.
 
-Wireframe for step 5:
+### 6.2 First run (one window, four steps)
+
+Job: from install to watching repos in a few minutes, building trust before anything touches GitHub.
+The window opens on launch while no repo is watched. Steps: **Engine → GitHub → Repos → Labels**,
+with a stepper at the top.
+
+1. **Check the engine.** Find `opencode` on PATH and check it's 2.3.x. If it's missing or the wrong
+   version, show the problem and a command to copy (`curl -fsSL https://opencode.ai/install | bash`,
+   or `opencode upgrade 2.3.0`). `r` checks again, `↵` continues.
+2. **Check GitHub.** BMO reuses the GitHub CLI login: "Using your gh login as @souvikns". It asks `gh`
+   for the token each time it needs one and never stores it. There is no BMO sign-in. Problems come with
+   a command to copy: `brew install gh`, `gh auth login`, or `gh auth refresh -s read:org` when a scope is
+   missing. `r` checks again, `↵` continues, `esc` goes back.
+3. **Pick repos.** Every repo from the user's account and organisations where they have triage
+   permission or higher. Archived repos are left out.
+    - Rows show `owner/name`, Private and Fork badges, open issue count and last push.
+    - An owner dropdown (`o`) and a search box (`/`) narrow the list. `↑↓` or `j k` move.
+    - Nothing is picked for you. `⌘↵` saves and continues.
+    - If an organisation hides repos behind SSO, a note says so.
+4. **Confirm labels**, one repo at a time ("Repo 2 of 3").
+    - BMO reads the repo's labels, the last 100 issues, its CONTRIBUTING.md and issue templates (falling
+      back to the owner's `.github` repo, as GitHub does).
+    - The header says what it read: "From 39 labels, 4 issue templates, CONTRIBUTING.md and the last 100 issues."
+    - A table of labels: **AI may use** (checkbox), colour, name, an editable one-line **meaning** that the
+      model reads, and how often it was used.
+    - "AI may use" starts on for labels used recently or common triage labels (bug, enhancement, question,
+      docs, good first issue, help wanted). It starts off for process and bot labels (stale, release,
+      dependencies, duplicate, wontfix, security, and similar).
+    - A side panel shows where CONTRIBUTING.md and the issue templates were found.
+    - The footer counts what the AI may use and how many of those have no meaning yet.
+      `⌘↵` saves and moves to the next repo; the last one finishes setup.
+
+Wireframe for step 4:
 
 ```
- ✓ Engine  ✓ GitHub  ✓ Repos  ✓ Model  (5) Learn the repo
- ───────────────────────────────────────────────────────────────────
+ ✓ Engine  ✓ GitHub  ✓ Repos  (4) Labels
+ ───────────────────────────────────────────────────────────────────────────────
  Here's what I learned about asyncapi/cli
- From 31 labels, 3 issue templates, CONTRIBUTING.md and the last 50 triaged items.
+ Repo 1 of 3. From 39 labels, 4 issue templates, CONTRIBUTING.md and the last 100 issues.
 
- ┌ LABEL ─────────── MEANING (editable) ──────────────── AI MAY USE ┐  ┌ Rules found in CONTRIBUTING ┐
- │ bug              Something is broken; Bug template      [x] Yes   │  │ · Open an issue before a PR  │
- │ enhancement      New feature or request                 [x] Yes   │  │ · PR only after assignment   │
- │ question         Support; often redirected to Slack     [x] Yes   │  │ · Conventional commit titles │
- │ good first issue Small, well-scoped fix                 [x] Yes   │  └──────────────────────────────┘
- │ area/*           Technical area                         [x] Yes   │  ┌ Bots already active ────────┐
- │ stale            Set by the stale workflow              [ ] No    │  │ Welcome message, stale       │
- │ released         Set by the release bot                 [ ] No    │  │ workflow. BMO stays quiet     │
- └───────────────────────────────────────────────────────────────────┘  │ where they already act.       │
-                                                                          └──────────────────────────────┘
- HOW TO START
- (•) Dry-run the last 7 days: shadow mode, compare with what humans did. Nothing can run.
- ( ) Start from now
-
- [Back]                                  Re-learn any time in Settings › Repos   [Looks right — start dry run]
+ ┌ AI MAY USE ─ LABEL ──────────── MEANING (THE AI READS THIS) ─────── USED ┐  ┌ Contributing guide ─────────┐
+ │ [x]          ● bug              Something is broken                  41× │  │ asyncapi/.github:           │
+ │ [x]          ● enhancement      New feature or request               22× │  │ CONTRIBUTING.md             │
+ │ [x]          ● question         Support; often redirected to Slack    6× │  └─────────────────────────────┘
+ │ [x]          ● good first issue Small, well-scoped fix                3× │  ┌ Issue templates · asyncapi/.github ┐
+ │ [ ]          ● stale            Set by the stale workflow            12× │  │ bug.yml · enhancement.yml … │
+ │ [ ]          ● released         Set by the release bot                —  │  └─────────────────────────────┘
+ └──────────────────────────────────────────────────────────────────────────┘  BMO only proposes labels marked
+                                                                                "AI may use".
+ [Back]          The AI may use 10 of 39 labels. 2 have no meaning yet.      [Looks right — next repo ⌘↵]
 ```
 
-The dry run fills the Inbox in **shadow mode**. Proposals sit next to what humans actually
-did, and nothing can execute. It's the risk-free way to judge the model.
+**Not built yet**
+- **Model:** there is no model step. The model is chosen in Settings › Model.
+- **Dry run:** a choice after the last repo between "Dry-run the last 7 days" (shadow mode: proposals sit
+  next to what humans actually did, and nothing can execute) and "Start from now".
+- **Rules found in CONTRIBUTING** and **bots already active**: the panel lists where the files are,
+  not what they say.
+
+### 6.2a Watched Repos (window, from the tray)
+
+The tray's **Watched Repos…** opens a list of what BMO watches, so first run is never shown twice.
+
+- Each row: `owner/name`, when it was added, and either "AI may use 10 of 39 labels" or a
+  **Labels not confirmed** badge.
+- `a` adds repos: the same picker as first run, listing only repos not already watched, then the label
+  step for the new ones.
+- `e` edits the focused repo's labels (the step 4 table, with the user's earlier choices kept; labels
+  deleted on GitHub drop out).
+- `⌫` removes a repo after an inline confirm ("Stop watching and forget its labels?" `↵` / `esc`).
+- `↑↓` or `j k` move. `esc` goes back, then closes the window.
 
 ### 6.3 Inbox (main window)
 
-Job: take the user from N items to zero quickly, without losing judgment. Three panes, which can collapse to two (`⌘\`).
+Job: take the user from N threads to zero quickly, without losing judgment. Three panes, which can
+collapse to two (`⌘\`).
+
+![Inbox: an issue with its linked PR](wireframes/inbox-thread.png)
 
 ```
-┌ Triage — Inbox ─────────────────────────────────── Synced 2 min ago · next 14:32  [Search or run a command ⌘K] ┐
-│ VIEWS               │ Ready  7 items · oldest first   [Batch approve labels ⌘A] │ `asyncapi validate` crashes on $ref…      │
-│ Needs you        3  │───────────────────────────────────────────────────────────│ asyncapi/cli #1842 · @newdev · first       │
-│▸Ready            7  │▌asyncapi/cli #1842 · issue · 2h · first-timer             │ contribution · no labels · Open on GitHub │
-│ Replies          2  │▌`asyncapi validate` crashes on $ref to a remote file      │───────────────────────────────────────────│
-│ Waiting on author 5 │▌Bug · repro included  [+bug] [+area/cli] [reply]           │ │ [Bug report] Steps to reproduce: …      │
-│ Snoozed          1  │───────────────────────────────────────────────────────────│ │ Actual: [TypeError: Cannot read …]      │
-│ Done today      14  │ asyncapi/generator #1311 · PR · 3h                        │ │ Version: CLI 2.3.0 · Node 22 · macOS    │
-│                     │ fix: handle empty channels in template                    │                                           │
-│ REPOS               │ Process · no linked issue [request changes] [+area/gen…]  │ Proposals            3 of 4 · toggle 1–4  │
-│ asyncapi/cli     6  │───────────────────────────────────────────────────────────│ [1][x] Add label bug                      │
-│ asyncapi/generator 4│ asyncapi/cli #1840 · issue · 5h                           │        Bug template; stack trace · evidence│
-│ asyncapi/glee    2  │ How do I bundle multiple files into one document?         │ [2][x] Add label area/cli                 │
-│                     │ Support question · docs exist [+question] [reply] [close] │ [3][x] Post reply    Saved reply · warm   │
-│ SAVED FILTERS       │───────────────────────────────────────────────────────────│   ┌ Thanks for the clear report… ┐        │
-│ Label-only proposals│ asyncapi/cli #1839 · issue · 6h                           │   └───────────────────────────────┘        │
-│ First-time contribs │ Validation error with 3.0 message traits                  │ [4][ ] Assign @souvikns                    │
-│                     │ Likely duplicate of #1790  [dup?] [+bug]                  │ ┌ Private · never posted ─────────────┐   │
-│                     │ … (glee #612 feature, generator #1309 docs typo)          │ │ First-time contributor → warm tone   │   │
-│ Model: <model>      │───────────────────────────────────────────────────────────│ └──────────────────────────────────────┘  │
-│ Runs today 41 / 200 │ j k move · a approve · e edit · x reject · s snooze · ?   │ [Approve 3 of 4 a] [Edit e] [Reject x]    │
-│                     │                                                           │ [Snooze s]  Actions wait 10 s · ⌘Z undo   │
-└─────────────────────┴───────────────────────────────────────────────────────────┴───────────────────────────────────────────┘
+┌ BMO — Inbox ──────────────────────────────────── Synced 2 min ago · next 12:32 · ⌘K search ┐
+│ REPOS              │ Ready to approve · 3      │ Title                                     │
+│ All repos       10 │ [All] Issue+PR Issue Rogue│ [Issue #1842] → [PR #1851] · o            │
+│ ▾ asyncapi/cli   6 │───────────────────────────│ Story  Issue  PR changes  People          │
+│   Needs judgment 1 │▌issue #1842 · @newdev · 2d├──────────────────────────┬────────────────┤
+│ ▸ Ready to appr. 3 │▌title                     │ timeline (issue + PRs)   │ Proposals 3/4  │
+│   Authors repl.  1 │▌ ↳ PR #1851 · CI passing  │ · What the PR does       │ [1][x] ISSUE…  │
+│   Waiting on au. 2 │▌one-line read · chips     │ · bot comments hidden    │ [2][x] PR …    │
+│   Done today     8 │───────────────────────────│ ┌ BMO's read ┐           │ ┌ Private ┐    │
+│ ▸ asyncapi/gen.  4 │ next thread …             │ └────────────┘           │ └─────────┘    │
+│ ▸ asyncapi/glee  ✓ │                           │                          │                │
+│ + Add repo         │ j k · a · e · x · s · ?   ├──────────────────────────┴────────────────┤
+│                    │                           │ [Approve 3 of 4 a] [Edit e] [Reject x] [s]│
+└────────────────────┴───────────────────────────┴───────────────────────────────────────────┘
 ```
 
-**Sidebar views:**
-- **Needs you:** low confidence, a question to answer, or a human-only decision
-- **Ready:** high-confidence proposals, approvable with one key
-- **Replies:** authors answered a needs-info request
-- **Waiting on author:** with a countdown
-- **Snoozed**
-- **Done**
-- then the per-repo list and saved filters
+**Sidebar**
+- **All repos** (total), then one entry per watched repo with its count, or ✓ when caught up.
+- A repo expands to its views: **Needs your judgment**, **Ready to approve**, **Authors replied**,
+  **Waiting on authors**, **Done today**. **Snoozed** appears only when something is snoozed.
+- All repos expands to the same views across every repo.
+- **Not triaged yet** sits above the views while threads haven't been analysed (before AI triage runs, it
+  holds every open thread). It disappears when empty.
+- **+ Add repo** at the bottom opens the Watched Repos add flow.
+
+**List header:** the view name, the repo (or "all repos"), the thread count and the sort. Filter tabs
+below it: **All · Issue + PR · Issue · Rogue PR** (`f` cycles them).
 
 **Each list row shows:**
-- repo, `#number` and an issue/PR icon
+- repo, issue or PR number, author, age and comment count
 - the title
-- the AI's one-line read ("Bug · repro included")
-- proposal chips
-- age
-- an author badge (first-timer, maintainer, bot)
+- each linked PR on its own `↳` line: number, author, draft/open, CI, +/− lines
+- the one-line read ("PR fixes it · author was never assigned", "Support question · docs exist")
+- flags ("2 competing PRs", "Rogue PR · no linked issue", "closest issue: #1288") and proposal chips
+- a rogue PR row has an amber left edge and background
 
-**Sorting:** Needs you first, then security, then oldest first, so no reporter waits forever.
+**Sorting:** security first, then oldest first, so no reporter waits forever.
 
 **Batch mode:** filter (for example "label-only proposals in asyncapi/cli"), press `⌘A`, review a summary
-sheet ("14 items · 22 labels"), confirm. **Comments and closes can't be batch-approved**
+sheet ("14 threads · 22 labels"), confirm. **Comments, assignments and closes can't be batch-approved**
 without opening each draft. That's a deliberate speed bump.
 
 **Inbox zero:** "All caught up · next sync in 4 min", plus a quiet summary of what was done today.
@@ -236,13 +343,15 @@ without opening each draft. That's a deliberate speed bump.
 
 | Key | Action |
 | --- | --- |
-| `j` / `k` | Next / previous item |
-| `a` | Approve all selected proposals on this item, then move to the next |
+| `j` / `k` | Next / previous thread |
+| `a` | Approve all selected proposals on this thread, then move to the next |
 | `1`–`9` | Toggle a single proposal before approving |
-| `e` | Edit the reply draft (`⌘↵` to approve) |
+| `e` | Edit the selected draft (`⌘↵` to approve) |
 | `x` | Reject, with an optional reason key (wrong label, not a dup, tone, other) |
 | `s` | Snooze (tomorrow, next week, until the author replies) |
-| `o` | Open on GitHub |
+| `o` | Open on GitHub (the issue, or the PR for a rogue PR) |
+| `f` | Cycle the filter tabs (All · Issue + PR · Issue · Rogue PR) |
+| `[` / `]` | Previous / next detail tab (Story · Issue · PR changes · People) |
 | `d` | Open the duplicate compare sheet |
 | `r` | Re-run the AI with a hint ("it's a docs issue") |
 | Shift-select + `a` / `x` | Bulk approve or reject |
@@ -250,56 +359,73 @@ without opening each draft. That's a deliberate speed bump.
 | `⌘Z` | Undo within the 10-second send buffer |
 | `⌘K` | Command palette |
 | `⌘\` | Collapse the sidebar |
-| `g` then `i` / `r` / `w` | Go to Inbox / Replies / Waiting |
+| `⌘R` | Sync now |
+| `g` then `i` / `r` / `w` | Go to Inbox / Authors replied / Waiting on authors |
 | `?` | Show all keys |
 
-### 6.4 Item detail (right pane, or full window with `↵`)
+### 6.4 Thread detail (right pane, or full window with `↵`)
 
 - **Header:**
-    - title, repo and number
-    - author context: first contribution? past items? AI disclosure present?
-    - current labels and state
-- **Body:** rendered, with the **parts the AI relied on highlighted**. The thread is collapsed to the last 3
-  comments, with an "AI summary of N earlier comments" toggle. Linked issues and PRs are shown.
-- **Proposal stack:** one card per proposal, each with:
-    - a checkbox and number (`1`–`9`)
-    - the action
-    - a one-line rationale
+    - the title (the issue's, or the PR's for a rogue PR)
+    - chips for the members: `Issue #1842 · open · bug` → `PR #1851 · open · CI passing`, or
+      `Rogue PR` · `PR #1311 · open · CI passing` → "no linked issue"
+    - Open on GitHub (`o`)
+- **Tabs:**
+    - **Story** (default): one timeline that merges the issue and its PRs, oldest first.
+        - Each event: who, what, when, plus context ("first contribution", "says 'Fixes #1842'").
+        - Process gaps are marked in amber on the event ("no maintainer answered").
+        - A PR-opened event carries a **What the PR does** box: the change in plain words, files, +/−, CI, review state.
+        - Bot comments are collapsed ("2 bot comments hidden · show").
+        - Long histories collapse the middle, with an "AI summary of N earlier events" toggle.
+        - Ends with **BMO's read** (blue box): where the thread stands and what's blocking it.
+    - **Issue:** the issue body and comments, rendered, with the **parts the AI relied on highlighted**.
+      Hidden for a rogue PR.
+    - **PR changes:** per PR, the changed files, the diff, the private summary and risk flags. With
+      competing PRs, one section per PR.
+    - **People:** for each participant: role (author, maintainer, CODEOWNER, bot), first contribution or
+      history in the org, what they asked for, assignment.
+- **Proposals column** (right of the tabs): `N of M · toggle 1–M`, one card per proposal:
+    - number (`1`–`9`) and checkbox
+    - the **target** (`ISSUE #1842`, `PR #1851`)
+    - the action (Assign @x, Comment, Add label, Request review, Note the PR on the issue, Close with a kind note)
+    - a one-line rationale ("They asked on Nov 29 and already opened the fix", "Copied from the issue")
+    - for a comment: the draft inline, editable with `e`
     - an evidence link that scrolls to the quoted text
-- **Reply draft:** an inline editor. Shows the saved reply it's based on (swap with `⌘;`) and a tone
-  toggle (concise / warm / firm). First-time contributors get the warm tone by default.
-- **Private panel** (lock icon, dashed border): signals that are never posted.
+- **Reply drafts:** show the saved reply they're based on (swap with `⌘;`) and a tone toggle
+  (concise / warm / firm). First-time contributors get the warm tone by default.
+- **Private panel** (dashed border, muted, "Private · never posted"): signals that are never posted,
+  below the proposals.
 - **Footer:**
     - Approve N of M (`a`) · Edit (`e`) · Reject (`x`) · Snooze (`s`)
-    - "Actions wait 10 s · ⌘Z undo"
+    - "Actions wait 10 s · ⌘Z undo · BMO never merges"
+    - when a selected proposal posts text on a PR: "Public text is about process only. It never mentions AI"
 
-### 6.5 PR view (the same layout, with PR sections)
+**Proposal kinds in v1**
 
-```
-┌ Ready (list, sidebar collapsed) ┬ fix: handle empty channels in template ────────────────────────────────────────┐
-│▌generator #1311 · PR · +42 −6   │ asyncapi/generator #1311 · @contrib42 · 1 earlier PR (closed) · CI passing      │
-│ cli #1840 …                     │ ┌ Summary (private) ────────────┐ ┌ Risk flags (private) ──────────────────┐   │
-│ cli #1839 …                     │ │ · Guards docs with no channels│ │ ! No test covers the new branch        │   │
-│                                 │ │ · 1 helper + 1 fixture changed│ │ · No config, CI or public API touched  │   │
-│                                 │ │ · No new tests                │ │ · Small diff                           │   │
-│                                 │ └───────────────────────────────┘ └────────────────────────────────────────┘   │
-│                                 │ ┌ CONTRIBUTING checks ──────────┐ ┌ Private signals · never posted ───────┐   │
-│                                 │ │ ✕ Linked issue                │ │ No linked issue, template empty, the   │   │
-│                                 │ │ ✕ Author assigned first       │ │ earlier PR closed after unanswered     │   │
-│                                 │ │ ✓ Conventional title          │ │ review. A signal, not a verdict.       │   │
-│                                 │ │ ✕ Tests touched               │ └────────────────────────────────────────┘   │
-│                                 │ │ ✓ CI passing                  │                                               │
-│                                 │ └───────────────────────────────┘                                               │
-│                                 │ [1][x] Request changes with this comment (from failed checks; never mentions AI)│
-│                                 │   "Thanks for the fix! Per CONTRIBUTING, PRs start from an issue a maintainer   │
-│                                 │    assigned to you. Could you open or link one and add a test? …"              │
-│                                 │ [2][x] Add label area/generator                                                │
-│                                 │ [Approve 2 of 2 a] [Edit e] [Reject x]   Approve and merge stay on GitHub.     │
-└─────────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────┘
-```
+| Kind | Target | Notes |
+| --- | --- | --- |
+| Add label | issue or PR | Only labels the repo profile lets the AI use. Can earn Auto. |
+| Comment | issue or PR | Draft; always reviewed. |
+| Request info | issue | A comment that parks the thread in Waiting on authors. |
+| Assign | issue | Usually the person who asked to work on it. |
+| Request review | PR | From the CODEOWNER of the changed paths. |
+| Note the PR on the issue | issue | A short comment so people waiting on the issue see the PR. |
+| Close with a kind note | issue or PR | **Off by default.** For when the author doesn't respond. Never Auto. |
+| Private note | — | Never posted. |
 
-- The summary and risk flags are private notes. The process checklist comes from the repo profile.
-- **BMO never approves or merges.** It can only draft review comments and request changes.
+### 6.5 Rogue PR (a PR with no linked issue)
+
+Same layout as 6.4. The Issue tab is hidden; the Story adds three boxes.
+
+![Inbox: a rogue PR](wireframes/inbox-rogue-pr.png)
+
+- **Why it's flagged** is an amber box at the top of the Story.
+- **Is there an issue for this?** shows the closest candidates BMO found, with the reasons they match.
+  If none match well, it says so and the comment asks the author to open an issue.
+- **CONTRIBUTING checks** come from the repo profile; each is ✓ or ✕. The mechanical ones are computed
+  in Go (§4a); "template filled" is judged by the model.
+- The low-effort signal stays in the private panel. Public text only cites process.
+- **BMO never approves or merges.** It drafts comments and can request changes; approve and merge stay on GitHub.
 
 ### 6.6 Duplicate compare (sheet over the Inbox, opened with `d`)
 
@@ -350,7 +476,7 @@ without opening each draft. That's a deliberate speed bump.
     - max items per sync
     - context budget
 - **Engine:** OpenCode version, status, logs, restart.
-- **Account:** GitHub identity, token scopes, sign out.
+- **Account:** the GitHub identity from the `gh` login and its scopes. BMO has no sign-out of its own; `gh auth logout` or switching the `gh` account changes it.
 - **App:**
     - launch at login
     - poll interval
@@ -380,7 +506,7 @@ only **labels** can ever reach Auto in v1.
 
 ### 6.9 Command palette (`⌘K`)
 
-A fuzzy search over items, views, repos and commands ("pause asyncapi/glee", "re-learn repo",
+A fuzzy search over threads, views, repos and commands ("pause asyncapi/glee", "re-learn repo",
 "open settings: rules"). It's the escape hatch for anything without a key.
 
 ### 6.10 Notifications
@@ -394,8 +520,8 @@ A fuzzy search over items, views, repos and commands ("pause asyncapi/glee", "re
 
 1. **Morning pass.** A notification ("9 waiting"), then `⌘⇧T` opens Ready, then `a a j e … ⌘↵ a`,
    then Needs you (3 judgment calls), then inbox zero in about 10 minutes.
-2. **Needs-info loop.** Approve the drafted ask, and the item moves to Waiting (14-day countdown). The author
-   replies, and it lands in Replies with a re-analysis ("repro now present → +bug, remove needs-info").
+2. **Needs-info loop.** Approve the drafted ask, and the thread moves to Waiting on authors (14-day countdown). The author
+   replies, and it lands in Authors replied with a re-analysis ("repro now present → +bug, remove needs-info").
    With no reply, there's a nudge draft, then a kind close draft with a reopen invitation.
 3. **Duplicate.** The `dup?` chip, then `d`, then the compare sheet, then close with the drafted comment, or mark it "not a dup".
 4. **AI-slop PR.** Private reasons, plus a polite public request based on the process. It never mentions AI.
@@ -404,11 +530,13 @@ A fuzzy search over items, views, repos and commands ("pause asyncapi/glee", "re
 
 ## 8. Edge cases
 
-- **The item changes while a proposal is pending** (edited, new comment, labelled by someone else):
+- **A thread changes while a proposal is pending** (edited, new comment, new or updated PR, labelled by someone else):
   mark the proposal stale and re-analyse. Never execute against old context.
+- **A linked PR is merged or closed:** it leaves the thread's members and stays in the Story. Proposals that targeted it are dropped.
+- **A PR gets linked later** (the author edits in "Fixes #N"): the rogue PR joins that issue's thread, and the thread is re-analysed.
 - **Another maintainer acts first on GitHub:** drop the proposals that no longer apply, and show "handled by @x" in Done.
-- **Executing fails** (permissions, rate limit, locked): keep the item in Ready with an error banner and a retry button. Never fail silently.
-- **Malformed model output twice:** move the item to Needs you as "AI couldn't read this", with no proposals.
+- **Executing fails** (permissions, rate limit, locked): keep the thread in Ready to approve with an error banner and a retry button. Never fail silently.
+- **Malformed model output twice:** move the thread to Needs your judgment as "AI couldn't read this", with no proposals.
 - **A huge thread or diff:** summarise first and show a "context trimmed" badge.
 - **A burst of 50+ items after a release:** batch them, respect the daily cap, and show "18 queued · resumes 09:00" in the tray.
 - **The laptop sleeps for days:** catch up via the cursor, then send one "while you were away" digest.
@@ -434,5 +562,4 @@ A fuzzy search over items, views, repos and commands ("pause asyncapi/glee", "re
 - [ ] **Existing bots:** stay quiet where welcome and stale bots act, or offer to replace them?
 - [ ] **Signature:** a "drafted with BMO" footer on replies, or none?
 - [ ] **Backlog:** a one-time sweep mode for the existing open backlog, or new items only in v1?
-- [ ] **PR scope:** process checks only in v1, or full diff summaries too, given the context limits?
 - [ ] **Discussions:** is GitHub Discussions in scope?

@@ -76,7 +76,7 @@ tasks:
     desc: Run tests that call the real OpenCode (uses your OpenCode login)
     deps: [embed:placeholder]
     cmds:
-      - go test -count=1 -tags integration ./internal/proposal ./internal/engine ./internal/github ./internal/profile -run Integration -v
+      - go test -count=1 -tags integration ./internal/proposal ./internal/engine ./internal/github ./internal/profile ./internal/poller -run Integration -v
 
   test:frontend:
     dir: frontend

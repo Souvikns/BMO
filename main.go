@@ -13,6 +13,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/Souvikns/BMO/internal/app"
+	"github.com/Souvikns/BMO/internal/github"
+	"github.com/Souvikns/BMO/internal/poller"
 	"github.com/Souvikns/BMO/internal/store"
 )
 
@@ -35,18 +37,26 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// Windows are created below; the services only call these after app.Run starts.
-	var inbox, firstRun *application.WebviewWindow
+	// Windows and the app are created below; these callbacks only run after app.Run starts.
+	var a *application.App
+	var inbox, firstRun, repos *application.WebviewWindow
+	poll := poller.New(st, githubSource, poller.RealClock{}, syncEvery, func() {
+		a.Event.Emit(app.EventInboxChanged)
+	})
 	setup := app.NewSetup(st, func() {
 		firstRun.Hide()
 		inbox.Show()
 		inbox.Focus()
-	}, time.Now)
+		poll.SyncNow()
+	}, poll.SyncNow, time.Now)
 
-	a := application.New(application.Options{
+	a = application.New(application.Options{
 		Name:        "BMO",
 		Description: "Your maintainer sidekick",
-		Services:    []application.Service{application.NewService(setup)},
+		Services: []application.Service{
+			application.NewService(setup),
+			application.NewService(app.NewInbox(st, poll, func() { openRepos(repos) })),
+		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
@@ -56,16 +66,13 @@ func main() {
 		},
 	})
 
-	inbox = newWindow(a, "inbox", "BMO — Inbox", "/", 1200, 760, true)
+	inbox = newWindow(a, "inbox", "BMO — Inbox", "/", 1440, 900, true)
 	firstRun = newWindow(a, "firstrun", "Welcome to BMO", "/#/firstrun", 960, 680, len(watched) > 0)
-	repos := newWindow(a, "repos", "BMO — Watched repos", "/#/repos", 960, 680, true)
+	repos = newWindow(a, "repos", "BMO — Watched repos", "/#/repos", 960, 680, true)
 
 	menu := a.NewMenu()
 	menu.Add("Open Inbox").OnClick(func(*application.Context) { showWindow(inbox) })
-	menu.Add("Watched Repos…").OnClick(func(*application.Context) {
-		repos.Reload() // fresh list each time it opens
-		showWindow(repos)
-	})
+	menu.Add("Watched Repos…").OnClick(func(*application.Context) { openRepos(repos) })
 	menu.AddSeparator()
 	menu.Add("Quit BMO").OnClick(func(*application.Context) { a.Quit() })
 
@@ -73,9 +80,29 @@ func main() {
 	tray.SetLabel("BMO")
 	tray.SetMenu(menu)
 
+	a.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		go poll.Run(ctx)
+	})
+
 	if err := a.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// syncEvery is how long BMO waits between syncs of the watched repos.
+const syncEvery = 5 * time.Minute
+
+// githubSource builds the GitHub client from the user's gh login.
+func githubSource(context.Context) (poller.Source, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	gh, err := github.FindGH(home)
+	if err != nil {
+		return nil, err
+	}
+	return github.NewClient(gh)
 }
 
 // newWindow creates a window that hides instead of closing, so the tray can reopen it.
@@ -93,6 +120,12 @@ func newWindow(a *application.App, name, title, url string, w, h int, hidden boo
 		e.Cancel()
 	})
 	return win
+}
+
+// openRepos shows the Watched Repos window, reloaded so its list is fresh.
+func openRepos(w *application.WebviewWindow) {
+	w.Reload()
+	showWindow(w)
 }
 
 func showWindow(w *application.WebviewWindow) {

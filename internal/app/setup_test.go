@@ -19,7 +19,7 @@ func TestSaveWatchedRepos(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close() //nolint:errcheck // test cleanup
-	s := NewSetup(st, func() {}, func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) })
+	s := NewSetup(st, func() {}, func() {}, func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) })
 
 	for _, bad := range [][]string{{"no-slash"}, {"a/b/c"}, {"owner/"}, {"../etc"}, {"owner/name; drop"}} {
 		if err := s.SaveWatchedRepos(ctx, bad); err == nil {
@@ -45,7 +45,7 @@ func TestSaveRepoProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close() //nolint:errcheck // test cleanup
-	s := NewSetup(st, func() {}, time.Now)
+	s := NewSetup(st, func() {}, func() {}, time.Now)
 	if err := s.SaveWatchedRepos(ctx, []string{"asyncapi/cli"}); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestWatchedReposAddRemoveAndEditKeepsChoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close() //nolint:errcheck // test cleanup
-	s := NewSetup(st, func() {}, time.Now)
+	s := NewSetup(st, func() {}, func() {}, time.Now)
 
 	if err := s.AddWatchedRepos(ctx, []string{"bad name"}); err == nil {
 		t.Error("AddWatchedRepos accepted a bad name")

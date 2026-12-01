@@ -18,14 +18,16 @@ import (
 
 // Setup backs the first-run window and the repo picker.
 type Setup struct {
-	store    *store.Store
-	onFinish func()
-	now      func() time.Time
+	store          *store.Store
+	onFinish       func()
+	onReposChanged func()
+	now            func() time.Time
 }
 
-// NewSetup returns the setup service. onFinish runs when first run completes.
-func NewSetup(st *store.Store, onFinish func(), now func() time.Time) *Setup {
-	return &Setup{store: st, onFinish: onFinish, now: now}
+// NewSetup returns the setup service. onFinish runs when first run
+// completes; onReposChanged runs after the watched set changes.
+func NewSetup(st *store.Store, onFinish, onReposChanged func(), now func() time.Time) *Setup {
+	return &Setup{store: st, onFinish: onFinish, onReposChanged: onReposChanged, now: now}
 }
 
 // EngineStatus is the result of the engine check.
@@ -122,7 +124,11 @@ func (s *Setup) SaveWatchedRepos(ctx context.Context, names []string) error {
 	if err := checkNames(names); err != nil {
 		return fmt.Errorf("save watched repos: %w", err)
 	}
-	return s.store.SetWatchedRepos(ctx, names, s.now())
+	if err := s.store.SetWatchedRepos(ctx, names, s.now()); err != nil {
+		return err
+	}
+	s.onReposChanged()
+	return nil
 }
 
 func checkNames(names []string) error {
