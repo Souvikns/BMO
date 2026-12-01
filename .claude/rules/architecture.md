@@ -13,6 +13,7 @@ internal/
   github/        read-only GitHub access: polling, ETag cache, search, auth
   store/         SQLite via sqlc and goose. The only package that runs SQL
   poller/        per-repo cursors, ticker, debounce, worker pool, daily run cap
+  profile/       learns a repo's profile from GitHub: label meanings, which labels the AI may use
   gather/        builds the prompt context for one item
   engine/        model backends: find and version-check `opencode`, run isolated calls
   proposal/      proposal types, strict decoding, validation, retries
@@ -30,7 +31,7 @@ take on a second job.
 - Only `executor` writes to GitHub. `github` exposes read methods only, and
   only `github` and `executor` may import `go-github`.
 - `engine` and `proposal` never import anything that touches GitHub or the database.
-- `gather` reads; it never writes to GitHub or the store.
+- `gather` and `profile` read; they never write to GitHub or the store.
 - Nothing imports `app`; it sits at the top with `main.go`.
 - No import cycles, no package-level mutable state, no `init()` side effects.
 

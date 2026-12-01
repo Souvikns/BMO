@@ -8,8 +8,11 @@ export type RepoChoices =
   | { state: "error"; message: string }
   | { state: "ready"; list: PickerList; selected: Set<string>; viewer: string };
 
-/** Loads the repos the user can triage and the ones already watched. */
-export function useRepoChoices() {
+/**
+ * Loads the repos the user can triage and the ones already watched. In "add"
+ * mode, watched repos are left out and nothing starts selected.
+ */
+export function useRepoChoices(mode: "replace" | "add") {
   const [choices, setChoices] = useState<RepoChoices>({ state: "loading" });
 
   const load = useCallback(async () => {
@@ -20,16 +23,21 @@ export function useRepoChoices() {
         Setup.WatchedRepos(),
         Setup.CheckGitHub(),
       ]);
+      const watchedSet = new Set(watched ?? []);
+      const repos = list.repos ?? [];
       setChoices({
         state: "ready",
-        list: { repos: list.repos ?? [], ssoHidden: list.ssoHidden },
-        selected: new Set(watched ?? []),
+        list: {
+          repos: mode === "add" ? repos.filter((r) => !watchedSet.has(r.fullName)) : repos,
+          ssoHidden: list.ssoHidden,
+        },
+        selected: mode === "add" ? new Set() : watchedSet,
         viewer: gh.login,
       });
     } catch (err) {
       setChoices({ state: "error", message: err instanceof Error ? err.message : String(err) });
     }
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     void load();

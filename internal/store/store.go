@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"slices"
@@ -80,6 +81,53 @@ func (s *Store) SetWatchedRepos(ctx context.Context, names []string, now time.Ti
 			}
 		}
 	}
+	for _, n := range names {
+		if err := q.WatchRepo(ctx, WatchRepoParams{FullName: n, AddedAt: now}); err != nil {
+			return fmt.Errorf("watch %s: %w", n, err)
+		}
+	}
+	return tx.Commit()
+}
+
+// ErrNotWatched means a profile was saved for a repo that isn't watched.
+var ErrNotWatched = errors.New("repo is not watched")
+
+// SaveRepoProfile replaces a repo's label profile and marks it learned.
+func (s *Store) SaveRepoProfile(ctx context.Context, repo string, labels []InsertRepoLabelParams, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("save profile of %s: %w", repo, err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	q := s.WithTx(tx)
+
+	n, err := q.MarkRepoLearned(ctx, MarkRepoLearnedParams{LearnedAt: sql.NullTime{Time: now, Valid: true}, FullName: repo})
+	if err != nil {
+		return fmt.Errorf("save profile of %s: %w", repo, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("save profile of %s: %w", repo, ErrNotWatched)
+	}
+	if err := q.DeleteRepoLabels(ctx, repo); err != nil {
+		return fmt.Errorf("save profile of %s: %w", repo, err)
+	}
+	for _, l := range labels {
+		l.Repo = repo
+		if err := q.InsertRepoLabel(ctx, l); err != nil {
+			return fmt.Errorf("save label %q of %s: %w", l.Name, repo, err)
+		}
+	}
+	return tx.Commit()
+}
+
+// AddWatchedRepos starts watching names, leaving already-watched repos as they are.
+func (s *Store) AddWatchedRepos(ctx context.Context, names []string, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("add watched repos: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	q := s.WithTx(tx)
 	for _, n := range names {
 		if err := q.WatchRepo(ctx, WatchRepoParams{FullName: n, AddedAt: now}); err != nil {
 			return fmt.Errorf("watch %s: %w", n, err)

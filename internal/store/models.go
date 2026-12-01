@@ -5,10 +5,19 @@
 package store
 
 import (
+	"database/sql"
 	"time"
 )
 
+type RepoLabel struct {
+	Repo     string
+	Name     string
+	Meaning  string
+	AiMayUse bool
+}
+
 type WatchedRepo struct {
-	FullName string
-	AddedAt  time.Time
+	FullName  string
+	AddedAt   time.Time
+	LearnedAt sql.NullTime
 }

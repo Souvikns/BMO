@@ -1,40 +1,70 @@
 import { Window } from "@wailsio/runtime";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Keycap } from "@/components/Keycap";
+import { LearnRepos } from "@/components/learn/LearnRepos";
 import { RepoChooser } from "@/components/repo-picker/RepoChooser";
 import { Button } from "@/components/ui/button";
+import { WatchedList } from "./WatchedList";
 
-function close() {
-  void Window.Close();
-}
+type Phase =
+  | { kind: "list" }
+  | { kind: "add" }
+  // repos: the ones to go through; undefined means every repo without confirmed labels.
+  | { kind: "labels"; repos?: string[] };
 
-/** Watched Repos, opened from the tray: change which repos BMO watches. Esc closes. */
+/**
+ * Watched Repos, opened from the tray: see what BMO watches, add repos (then
+ * confirm their labels), edit labels or remove a repo. Esc goes back, then closes.
+ */
 export function ReposWindow() {
+  const [phase, setPhase] = useState<Phase>({ kind: "list" });
+  const toList = () => setPhase({ kind: "list" });
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !e.defaultPrevented) close();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Esc inside a text field shouldn't throw away the user's edits.
+      if ((e.target as HTMLElement).tagName === "INPUT" && phase.kind === "labels") return;
+      if (phase.kind === "list") void Window.Close();
+      else setPhase({ kind: "list" });
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [phase]);
+
+  const back = (
+    <Button variant="ghost" onClick={toList}>
+      Back <Keycap>esc</Keycap>
+    </Button>
+  );
 
   return (
     <main className="flex h-screen flex-col gap-6 p-6">
-      <div>
-        <h2 className="font-semibold text-lg">Watched repos</h2>
-        <p className="text-muted-foreground text-sm">
-          BMO polls these repos and drafts triage for new items.
-        </p>
-      </div>
-      <RepoChooser
-        confirmLabel="Save"
-        onSaved={close}
-        footerStart={
-          <Button variant="ghost" onClick={close}>
-            Cancel <Keycap>esc</Keycap>
-          </Button>
-        }
-      />
+      {phase.kind === "list" && (
+        <WatchedList
+          onAdd={() => setPhase({ kind: "add" })}
+          onEditLabels={(repo) => setPhase({ kind: "labels", repos: [repo] })}
+        />
+      )}
+      {phase.kind === "add" && (
+        <>
+          <div>
+            <h2 className="font-semibold text-lg">Add repos</h2>
+            <p className="text-muted-foreground text-sm">
+              Repos you can triage that BMO isn't watching yet.
+            </p>
+          </div>
+          <RepoChooser
+            mode="add"
+            confirmLabel="Add and confirm labels"
+            onSaved={() => setPhase({ kind: "labels" })}
+            footerStart={back}
+          />
+        </>
+      )}
+      {phase.kind === "labels" && (
+        <LearnRepos repos={phase.repos} onDone={toList} footerStart={back} />
+      )}
     </main>
   );
 }

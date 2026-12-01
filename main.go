@@ -57,8 +57,8 @@ func main() {
 	})
 
 	inbox = newWindow(a, "inbox", "BMO — Inbox", "/", 1200, 760, true)
-	firstRun = newWindow(a, "firstrun", "Welcome to BMO", "/#/firstrun", 760, 640, len(watched) > 0)
-	repos := newWindow(a, "repos", "BMO — Watched repos", "/#/repos", 680, 640, true)
+	firstRun = newWindow(a, "firstrun", "Welcome to BMO", "/#/firstrun", 960, 680, len(watched) > 0)
+	repos := newWindow(a, "repos", "BMO — Watched repos", "/#/repos", 960, 680, true)
 
 	menu := a.NewMenu()
 	menu.Add("Open Inbox").OnClick(func(*application.Context) { showWindow(inbox) })
