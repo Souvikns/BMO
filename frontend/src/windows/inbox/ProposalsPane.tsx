@@ -1,8 +1,10 @@
 import { Browser } from "@wailsio/runtime";
 import { cn } from "cn";
+import { useEffect, useState } from "react";
 import { Keycap } from "@/components/Keycap";
 import { Markdown } from "@/components/Markdown";
 import { Button } from "@/components/ui/button";
+import { clockTime } from "@/lib/inbox";
 import {
   actionTitle,
   editableText,
@@ -11,14 +13,16 @@ import {
   verdictLabel,
   withText,
 } from "@/lib/proposals";
+import { decisionLabel, inFlight, secondsLeft, sendLabel } from "@/lib/sends";
 import type {
   AssessmentView,
   Detail,
   ProposalView,
+  SendView,
 } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
 import type { Move } from "../../../bindings/github.com/Souvikns/BMO/internal/thread/models";
 import { Chip } from "./bits";
-import { decide, deepLook, focusedIndex, useNav } from "./store";
+import { decide, deepLook, focusedIndex, retrySend, undoSend, useData, useNav } from "./store";
 
 /** The right column: BMO's assessment of the thread and the actions it proposes. */
 export function ProposalsPane({ detail }: { detail: Detail }) {
@@ -66,8 +70,55 @@ export function ProposalsPane({ detail }: { detail: Detail }) {
       ) : (
         <Assessed a={a} detail={detail} />
       )}
+      <Earlier sends={detail.earlier ?? []} />
     </div>
   );
+}
+
+/** Sends from proposals no longer shown, so they can still be undone. */
+function Earlier({ sends }: { sends: SendView[] }) {
+  const dryRun = useData((s) => s.overview?.dryRun ?? true);
+  if (sends.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <p className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+        Sent by BMO
+      </p>
+      {sends.map((s) => (
+        <div key={s.id} className="flex flex-col gap-1 rounded-lg border border-border bg-card p-3">
+          <div className="flex items-start justify-between gap-2">
+            <p>{actionTitle(s.action)}</p>
+            <Chip attention={s.state === "failed"}>{sendLabel(s.state, dryRun)}</Chip>
+          </div>
+          {s.sentAt && <p className="text-muted-foreground text-xs">Sent {clockTime(s.sentAt)}</p>}
+          {s.error && <p className="text-destructive text-xs">{s.error}</p>}
+          <div className="flex gap-1.5">
+            {s.state === "sent" && (
+              <Button size="xs" variant="ghost" onClick={() => void undoSend(s.id)}>
+                Undo
+              </Button>
+            )}
+            {s.state === "failed" && (
+              <Button size="xs" variant="outline" onClick={() => void retrySend(s.id)}>
+                Retry
+              </Button>
+            )}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Seconds left in the send buffer, ticking. */
+function Countdown({ until }: { until: string }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 250);
+    return () => clearInterval(id);
+  }, []);
+  const left = secondsLeft(until, now);
+  return <>{left > 0 ? `Sending in ${left} s` : "Sending…"}</>;
 }
 
 function Failed({ a }: { a: AssessmentView }) {
@@ -203,9 +254,12 @@ function ProposalCard({
 }) {
   const editing = useNav((s) => focused && s.editing);
   const draft = useNav((s) => s.draft);
+  const dryRun = useData((s) => s.overview?.dryRun ?? true);
   const shown = p.edited ?? p.action;
   const text = editableText(shown);
   const isPending = p.decision === "pending";
+  const send = p.send;
+  const locked = inFlight(send) || send?.state === "queued"; // only undo applies
 
   const focus = () => {
     if (!disabled && !focused) useNav.setState({ action: index, editing: false });
@@ -232,10 +286,11 @@ function ProposalCard({
     >
       <header className="flex items-start justify-between gap-2">
         <p className="font-medium">{actionTitle(shown)}</p>
-        {!isPending && <Chip>{decisionLabel(p.decision)}</Chip>}
+        {!isPending && <Chip attention={send?.state === "failed"}>{decisionLabel(p, dryRun)}</Chip>}
         {shown.kind === "note" && <Chip>Private</Chip>}
       </header>
       <p className="text-muted-foreground text-xs">{shown.reason}</p>
+      {send && <SendLine send={send} />}
       {editing ? (
         <textarea
           // biome-ignore lint/a11y/noAutofocus: the user just asked to edit this text
@@ -276,24 +331,30 @@ function ProposalCard({
             </>
           ) : (
             <>
-              {isPending || p.decision === "rejected" ? (
+              {!locked && (isPending || p.decision === "rejected") ? (
                 <Button size="xs" onClick={() => decideHere("approved")}>
                   Approve {focused && <Keycap>a</Keycap>}
                 </Button>
               ) : null}
-              {text && (
+              {!locked && text && (
                 <Button size="xs" variant="outline" onClick={startEdit}>
                   Edit {focused && <Keycap>e</Keycap>}
                 </Button>
               )}
-              {p.decision !== "rejected" && (
+              {!locked && p.decision !== "rejected" && (
                 <Button size="xs" variant="ghost" onClick={() => decideHere("rejected")}>
                   Reject {focused && <Keycap>x</Keycap>}
                 </Button>
               )}
-              {!isPending && (
+              {send?.state === "failed" && (
+                <Button size="xs" variant="outline" onClick={() => void retrySend(send.id)}>
+                  Retry {focused && <Keycap>r</Keycap>}
+                </Button>
+              )}
+              {!isPending && send?.state !== "sending" && send?.state !== "undoing" && (
                 <Button size="xs" variant="ghost" onClick={() => decideHere("pending")}>
-                  Undo {focused && <Keycap>u</Keycap>}
+                  {send?.state === "sent" ? "Undo on GitHub" : "Undo"}{" "}
+                  {focused && <Keycap>u</Keycap>}
                 </Button>
               )}
             </>
@@ -304,10 +365,27 @@ function ProposalCard({
   );
 }
 
-/** What a decided proposal's chip says. Nothing is sent until the executor exists. */
-function decisionLabel(decision: string): string {
-  if (decision === "approved" || decision === "edited") return `${decision} · not sent`;
-  return decision;
+/** Where an approved action is on its way to GitHub. */
+function SendLine({ send }: { send: SendView }) {
+  switch (send.state) {
+    case "queued":
+      return (
+        <p className="text-muted-foreground text-xs">
+          <Countdown until={send.sendAt} />
+        </p>
+      );
+    case "sent":
+      return (
+        <p className="text-muted-foreground text-xs">
+          Sent {clockTime(send.sentAt)}
+          {send.error && ` · ${send.error}`}
+        </p>
+      );
+    case "failed":
+    case "stale":
+      return <p className="text-destructive text-xs">{send.error}</p>;
+  }
+  return null;
 }
 
 function Footer({ a }: { a: AssessmentView }) {

@@ -389,7 +389,11 @@ without opening each draft. That's a deliberate speed bump.
   verdict chip with confidence and quoted evidence (code evidence links to the file at the cloned
   commit), whose move it is with reasons and a "stalled N days" chip, the blocker and the next step,
   then one card per action with Approve `a`, Edit `e` (⌘↵ saves) and Reject `x`; `J`/`K` move between
-  cards. Approving records the decision only until the executor exists. A footer shows the model,
+  cards. Approved labels, comments and closes count down 10 seconds, then go to GitHub; `u` takes
+  one back inside the buffer or undoes it once sent, `r` retries a failed send, and sent actions
+  whose proposal was replaced stay under "Sent by BMO" (docs/specs/2026-12-02-executor-design.md).
+  In a development build (`task dev`) the header shows **Dry run** and nothing is written unless
+  it's started with `BMO_SEND=1`; a built app sends. A footer shows the model,
   attempts, cost, "What the model saw", and why there was no code evidence when there wasn't.
   The fuller design below (toggles `1`–`9`, tone toggle, saved replies) is still to come:
     - number (`1`–`9`) and checkbox

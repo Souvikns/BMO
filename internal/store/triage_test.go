@@ -80,13 +80,13 @@ func TestStaleProposalCannotBeApproved(t *testing.T) {
 		t.Fatalf("current = %+v, %+v", cur, fresh)
 	}
 	for _, p := range old {
-		if err := s.DecideProposal(ctx, p.ID, DecisionApproved, nil, at); !errors.Is(err, ErrStale) {
+		if err := s.DecideProposal(ctx, p.ID, DecisionApproved, nil, at, time.Time{}); !errors.Is(err, ErrStale) {
 			t.Errorf("approving stale proposal %d: err = %v, want ErrStale", p.ID, err)
 		}
 	}
 	edited := commentAct
 	edited.Draft = "Any update on this?"
-	if err := s.DecideProposal(ctx, fresh[0].ID, DecisionEdited, &edited, at); err != nil {
+	if err := s.DecideProposal(ctx, fresh[0].ID, DecisionEdited, &edited, at, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	_, got, _, _ := s.LatestAssessment(ctx, triageRepo, 1842)
@@ -94,20 +94,20 @@ func TestStaleProposalCannotBeApproved(t *testing.T) {
 		t.Errorf("decided = %+v", got[0])
 	}
 	// A decision can be undone (back to pending, edits dropped) and switched.
-	if err := s.DecideProposal(ctx, fresh[0].ID, DecisionPending, nil, at); err != nil {
+	if err := s.DecideProposal(ctx, fresh[0].ID, DecisionPending, nil, at, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	_, got, _, _ = s.LatestAssessment(ctx, triageRepo, 1842)
 	if got[0].Decision != DecisionPending || got[0].Edited != nil || got[0].DecidedAt != nil {
 		t.Errorf("undone = %+v", got[0])
 	}
-	if err := s.DecideProposal(ctx, fresh[0].ID, DecisionRejected, nil, at); err != nil {
+	if err := s.DecideProposal(ctx, fresh[0].ID, DecisionRejected, nil, at, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, got, _, _ = s.LatestAssessment(ctx, triageRepo, 1842); got[0].Decision != DecisionRejected {
 		t.Errorf("switched = %+v", got[0])
 	}
-	if err := s.DecideProposal(ctx, fresh[0].ID, "merged", nil, at); err == nil {
+	if err := s.DecideProposal(ctx, fresh[0].ID, "merged", nil, at, time.Time{}); err == nil {
 		t.Error("unknown decision accepted")
 	}
 }
@@ -204,7 +204,7 @@ func TestDeepPassKeepsDecisionsMadeOnTheQuickPass(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, props, _, _ := s.LatestAssessment(ctx, triageRepo, 1842)
-	if err := s.DecideProposal(ctx, props[0].ID, DecisionApproved, nil, at); err != nil {
+	if err := s.DecideProposal(ctx, props[0].ID, DecisionApproved, nil, at, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 

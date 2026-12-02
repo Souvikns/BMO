@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Souvikns/BMO/internal/executor"
 	"github.com/Souvikns/BMO/internal/poller"
 	"github.com/Souvikns/BMO/internal/proposal"
 	"github.com/Souvikns/BMO/internal/store"
@@ -17,14 +18,30 @@ import (
 type Inbox struct {
 	store      *store.Store
 	poller     *poller.Poller
+	executor   *executor.Executor
+	dryRun     bool // approved actions are logged, not sent
 	openRepos  func()
 	now        func() time.Time
 	stallAfter time.Duration
 }
 
-// NewInbox returns the inbox service. openRepos shows the Watched Repos window.
-func NewInbox(st *store.Store, p *poller.Poller, openRepos func(), now func() time.Time, stallAfter time.Duration) *Inbox {
-	return &Inbox{store: st, poller: p, openRepos: openRepos, now: now, stallAfter: stallAfter}
+// InboxDeps is what the inbox service is built from.
+type InboxDeps struct {
+	Store      *store.Store
+	Poller     *poller.Poller
+	Executor   *executor.Executor
+	DryRun     bool
+	OpenRepos  func() // shows the Watched Repos window
+	Now        func() time.Time
+	StallAfter time.Duration
+}
+
+// NewInbox returns the inbox service.
+func NewInbox(d InboxDeps) *Inbox {
+	return &Inbox{
+		store: d.Store, poller: d.Poller, executor: d.Executor, dryRun: d.DryRun,
+		openRepos: d.OpenRepos, now: d.Now, stallAfter: d.StallAfter,
+	}
 }
 
 // Views, as the sidebar names them (docs/ux-spec.md §5).
@@ -75,6 +92,7 @@ type RepoOverview struct {
 type Overview struct {
 	Status poller.Status  `json:"status"`
 	Repos  []RepoOverview `json:"repos"`
+	DryRun bool           `json:"dryRun"` // approved actions are logged, not sent to GitHub
 }
 
 // PRLine is a linked PR as a list row shows it.
@@ -123,6 +141,17 @@ type Detail struct {
 	People     []thread.Person `json:"people"`
 	Move       thread.Move     `json:"move"`       // worked out now, from facts
 	Assessment *AssessmentView `json:"assessment"` // nil before the first assessment
+	Earlier    []SendView      `json:"earlier"`    // sends from proposals no longer shown, newest first
+}
+
+// SendView is an approved action on its way to GitHub, or what became of it.
+type SendView struct {
+	ID     int64           `json:"id"`
+	Action proposal.Action `json:"action"` // as sent, edits included
+	State  string          `json:"state"`  // queued, sending, sent, failed, stale, undoing or undone
+	SendAt string          `json:"sendAt"` // when the buffer runs out
+	SentAt string          `json:"sentAt"`
+	Error  string          `json:"error"`
 }
 
 // ProposalView is one proposed action and the maintainer's decision.
@@ -131,6 +160,8 @@ type ProposalView struct {
 	Action   proposal.Action  `json:"action"`
 	Edited   *proposal.Action `json:"edited"`
 	Decision string           `json:"decision"`
+	Sendable bool             `json:"sendable"` // BMO sends this kind once approved
+	Send     *SendView        `json:"send"`     // the latest send; nil before approval
 }
 
 // AssessmentView is a thread's current assessment as the Proposals pane shows it.
@@ -158,7 +189,7 @@ type AssessmentView struct {
 
 // Overview returns sync status and per-repo view counts.
 func (i *Inbox) Overview(ctx context.Context) (Overview, error) {
-	o := Overview{Status: i.poller.Status(), Repos: []RepoOverview{}}
+	o := Overview{Status: i.poller.Status(), Repos: []RepoOverview{}, DryRun: i.dryRun}
 	repos, err := i.store.ListWatchedRepos(ctx)
 	if err != nil {
 		return Overview{}, fmt.Errorf("list watched repos: %w", err)
@@ -249,7 +280,41 @@ func (i *Inbox) Thread(ctx context.Context, repo string, anchor int) (Detail, er
 	if d.Assessment, err = i.assessment(ctx, t); err != nil {
 		return Detail{}, err
 	}
+	if d.Earlier, err = i.earlier(ctx, t, d.Assessment); err != nil {
+		return Detail{}, err
+	}
 	return d, nil
+}
+
+// earlier lists a thread's sends whose proposal the Proposals pane no longer
+// shows, typically because BMO's own write made the thread change and it
+// was assessed again. They stay here so they can still be undone.
+func (i *Inbox) earlier(ctx context.Context, t thread.Thread, a *AssessmentView) ([]SendView, error) {
+	sends, err := i.store.ThreadSends(ctx, t.Repo, t.Anchor)
+	if err != nil {
+		return nil, err
+	}
+	shown := map[int64]bool{}
+	if a != nil {
+		for _, p := range a.Proposals {
+			shown[p.ID] = true
+		}
+	}
+	views := []SendView{}
+	for _, s := range sends {
+		if !shown[s.ProposalID] && s.State != store.SendStale {
+			views = append(views, toSendView(s))
+		}
+	}
+	return views, nil
+}
+
+func toSendView(s store.Send) SendView {
+	v := SendView{ID: s.ID, Action: s.Action, State: s.State, SendAt: s.SendAt.UTC().Format(time.RFC3339), Error: s.Error}
+	if !s.SentAt.IsZero() {
+		v.SentAt = s.SentAt.UTC().Format(time.RFC3339)
+	}
+	return v
 }
 
 // assessment loads a thread's current assessment, or nil when it has none.
@@ -268,15 +333,35 @@ func (i *Inbox) assessment(ctx context.Context, t thread.Thread) (*AssessmentVie
 		Cost: a.Cost, NoCode: a.NoCode, CodeAt: a.CodeAt, Prompt: a.Prompt,
 	}
 	for _, p := range props {
-		v.Proposals = append(v.Proposals, ProposalView{ID: p.ID, Action: p.Action, Edited: p.Edited, Decision: p.Decision})
+		pv := ProposalView{ID: p.ID, Action: p.Action, Edited: p.Edited, Decision: p.Decision, Sendable: executor.Sends(p.Action.Kind)}
+		snd, ok, err := i.store.LatestSend(ctx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		if ok && snd.State != store.SendCancelled {
+			sv := toSendView(snd)
+			pv.Send = &sv
+		}
+		v.Proposals = append(v.Proposals, pv)
 	}
 	return v, nil
 }
 
 // Decide records a decision on a proposal: approved, edited (with the edited
-// action) or rejected. Nothing is sent to GitHub yet.
+// action), rejected or pending. Approving queues the action behind the
+// 10-second send buffer; pending takes it back, or undoes it once sent.
 func (i *Inbox) Decide(ctx context.Context, proposalID int64, decision string, edited *proposal.Action) error {
-	return i.store.DecideProposal(ctx, proposalID, decision, edited, i.now())
+	return i.executor.Decide(ctx, proposalID, decision, edited)
+}
+
+// UndoSend reverses a sent action on GitHub.
+func (i *Inbox) UndoSend(ctx context.Context, sendID int64) error {
+	return i.executor.Undo(ctx, sendID)
+}
+
+// RetrySend sends a failed action again, after the buffer.
+func (i *Inbox) RetrySend(ctx context.Context, sendID int64) error {
+	return i.executor.Retry(ctx, sendID)
 }
 
 // DeepLook asks for a deep assessment of a thread: code, diffs and GitHub's duplicate search.

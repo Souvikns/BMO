@@ -253,29 +253,6 @@ func (s *Store) RunsSince(ctx context.Context, repo string, pass proposal.Pass, 
 	return int(n), nil
 }
 
-// DecideProposal records the maintainer's decision on one proposal. A
-// proposal from a stale assessment can't be decided (CLAUDE.md rule 7).
-func (s *Store) DecideProposal(ctx context.Context, id int64, decision string, edited *proposal.Action, now time.Time) error {
-	if !slices.Contains([]string{DecisionPending, DecisionApproved, DecisionEdited, DecisionRejected}, decision) {
-		return fmt.Errorf("decide proposal %d: unknown decision %q", id, decision)
-	}
-	row, err := s.GetProposalDecision(ctx, id)
-	if err != nil {
-		return fmt.Errorf("decide proposal %d: %w", id, err)
-	}
-	if row.Stale || row.Decision == DecisionStale {
-		return fmt.Errorf("decide proposal %d: %w", id, ErrStale)
-	}
-	err = s.SetProposalDecision(ctx, SetProposalDecisionParams{
-		Decision: decision, Edited: toJSON(edited),
-		DecidedAt: sql.NullTime{Time: now.UTC(), Valid: decision != DecisionPending}, ID: id,
-	})
-	if err != nil {
-		return fmt.Errorf("decide proposal %d: %w", id, err)
-	}
-	return nil
-}
-
 // SavePRDiff stores a PR's diff at a head commit.
 func (s *Store) SavePRDiff(ctx context.Context, repo string, number int, sha, diff string) error {
 	err := s.UpsertPRDiff(ctx, UpsertPRDiffParams{Repo: repo, Number: int64(number), HeadSha: sha, Diff: diff})

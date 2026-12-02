@@ -102,6 +102,23 @@ type RepoLabel struct {
 	AiMayUse bool
 }
 
+type SendRow struct {
+	ID         int64
+	ProposalID sql.NullInt64
+	Repo       string
+	Anchor     int64
+	Target     int64
+	Action     string
+	QueuedAt   time.Time
+	SendAt     time.Time
+	State      string
+	Receipt    string
+	Error      string
+	SentAt     sql.NullTime
+	SeenAt     sql.NullTime
+	UndoneAt   sql.NullTime
+}
+
 type Thread struct {
 	Repo      string
 	Anchor    int64

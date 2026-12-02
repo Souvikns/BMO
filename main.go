@@ -17,6 +17,7 @@ import (
 	"github.com/Souvikns/BMO/internal/app"
 	"github.com/Souvikns/BMO/internal/clone"
 	"github.com/Souvikns/BMO/internal/engine"
+	"github.com/Souvikns/BMO/internal/executor"
 	"github.com/Souvikns/BMO/internal/gather"
 	"github.com/Souvikns/BMO/internal/github"
 	"github.com/Souvikns/BMO/internal/poller"
@@ -51,6 +52,10 @@ func main() {
 	poll := poller.New(st, githubSource, poller.RealClock{}, syncEvery, func() {
 		a.Event.Emit(app.EventInboxChanged)
 	}, triageConfig(st, clones, stateDir))
+	writer, sending := githubWriter()
+	exec := executor.New(st, writer, poller.RealClock{}, func() {
+		a.Event.Emit(app.EventInboxChanged)
+	}, func(string) { poll.SyncNow() })
 	setup := app.NewSetup(st, func() {
 		firstRun.Hide()
 		inbox.Show()
@@ -68,7 +73,10 @@ func main() {
 		Description: "Your maintainer sidekick",
 		Services: []application.Service{
 			application.NewService(setup),
-			application.NewService(app.NewInbox(st, poll, func() { openRepos(repos) }, time.Now, stallAfter)),
+			application.NewService(app.NewInbox(app.InboxDeps{
+				Store: st, Poller: poll, Executor: exec, DryRun: !sending,
+				OpenRepos: func() { openRepos(repos) }, Now: time.Now, StallAfter: stallAfter,
+			})),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -96,6 +104,7 @@ func main() {
 
 	a.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go poll.Run(ctx)
+		go exec.Run(ctx)
 		go animateTray(ctx, tray, poll)
 	})
 
@@ -187,6 +196,29 @@ func ghToken(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return gh.Token(ctx)
+}
+
+// tokenFunc adapts ghToken to the executor's token source.
+type tokenFunc func(ctx context.Context) (string, error)
+
+// Token returns gh's current token.
+func (f tokenFunc) Token(ctx context.Context) (string, error) { return f(ctx) }
+
+// githubWriter is what approved actions are sent through. A built app sends;
+// `task dev` sets BMO_DRY_RUN=1 so approving while developing only logs,
+// unless BMO_SEND=1 overrides it (docs/specs/2026-12-02-executor-design.md §5).
+// It reports whether writes are real.
+func githubWriter() (executor.GitHub, bool) {
+	api, err := executor.NewAPI(tokenFunc(ghToken))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if os.Getenv("BMO_DRY_RUN") == "1" && os.Getenv("BMO_SEND") != "1" {
+		slog.Info("dry run: approved actions are logged, not sent; BMO_SEND=1 sends")
+		return &executor.DryRun{Read: api}, false
+	}
+	slog.Info("sending is on: approved actions are written to GitHub")
+	return api, true
 }
 
 // pruneClones deletes the clones of repos that are no longer watched.

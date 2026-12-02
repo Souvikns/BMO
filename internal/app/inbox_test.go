@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Souvikns/BMO/internal/executor"
 	"github.com/Souvikns/BMO/internal/poller"
 	"github.com/Souvikns/BMO/internal/proposal"
 	"github.com/Souvikns/BMO/internal/store"
@@ -59,7 +60,7 @@ func TestInbox(t *testing.T) {
 	}
 
 	p := poller.New(st, nil, poller.RealClock{}, time.Minute, func() {}, nil)
-	in := NewInbox(st, p, func() {}, func() time.Time { return t0.Add(96 * time.Hour) }, 7*24*time.Hour)
+	in := NewInbox(InboxDeps{Store: st, Poller: p, Executor: executor.New(st, &executor.DryRun{}, poller.RealClock{}, func() {}, func(string) {}), DryRun: true, OpenRepos: func() {}, Now: func() time.Time { return t0.Add(96 * time.Hour) }, StallAfter: 7 * 24 * time.Hour})
 
 	o, err := in.Overview(ctx)
 	if err != nil {
@@ -158,7 +159,7 @@ func TestInboxAssessmentsAndDecisions(t *testing.T) {
 	}
 	save("fp1")
 	p := poller.New(st, nil, poller.RealClock{}, time.Minute, func() {}, nil)
-	in := NewInbox(st, p, func() {}, func() time.Time { return t0 }, 7*24*time.Hour)
+	in := NewInbox(InboxDeps{Store: st, Poller: p, Executor: executor.New(st, &executor.DryRun{}, poller.RealClock{}, func() {}, func(string) {}), DryRun: true, OpenRepos: func() {}, Now: func() time.Time { return t0 }, StallAfter: 7 * 24 * time.Hour})
 
 	if rows, _ := in.Threads(ctx, repo, ViewReady); len(rows) != 1 {
 		t.Errorf("ready = %+v", rows)
@@ -174,8 +175,19 @@ func TestInboxAssessmentsAndDecisions(t *testing.T) {
 	if err := in.Decide(ctx, old, store.DecisionApproved, nil); err != nil {
 		t.Fatal(err)
 	}
-	if d, _ := in.Thread(ctx, repo, 1842); d.Assessment.Proposals[0].Decision != store.DecisionApproved {
-		t.Errorf("decision = %s", d.Assessment.Proposals[0].Decision)
+	d, _ = in.Thread(ctx, repo, 1842)
+	if pv := d.Assessment.Proposals[0]; pv.Decision != store.DecisionApproved || !pv.Sendable || pv.Send == nil || pv.Send.State != store.SendQueued {
+		t.Errorf("approved proposal = %+v", pv)
+	}
+	if len(d.Earlier) != 0 {
+		t.Errorf("earlier = %+v, want none: the send belongs to a shown proposal", d.Earlier)
+	}
+	// Rejecting inside the buffer takes the send back.
+	if err := in.Decide(ctx, old, store.DecisionRejected, nil); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ = in.Thread(ctx, repo, 1842); d.Assessment.Proposals[0].Send != nil {
+		t.Errorf("cancelled send still shown: %+v", d.Assessment.Proposals[0].Send)
 	}
 	save("fp2")
 	if err := in.Decide(ctx, old, store.DecisionRejected, nil); !errors.Is(err, store.ErrStale) {

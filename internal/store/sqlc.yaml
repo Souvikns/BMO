@@ -11,3 +11,4 @@ sql:
         rename:
           assessment: AssessmentRow
           proposal: ProposalRow
+          send: SendRow
