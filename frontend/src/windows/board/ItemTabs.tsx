@@ -1,13 +1,13 @@
 import { cn } from "cn";
 import { Check as CheckIcon, Minus, X } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
-import { shortDate } from "@/lib/inbox";
+import { shortDate } from "@/lib/format";
 import type { Detail } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
 import type {
   Check,
   Event,
 } from "../../../bindings/github.com/Souvikns/BMO/internal/thread/models";
-import { CI } from "./bits";
+import { CI, Label } from "./bits";
 
 /**
  * The issue's description as a framed document, then the conversation as a
@@ -37,9 +37,7 @@ export function IssueTab({ detail }: { detail: Detail }) {
           </span>
           <span className="flex-1" />
           {labels.map((l) => (
-            <span key={l} className="rounded-full border border-border bg-card px-2 py-px">
-              {l}
-            </span>
+            <Label key={l} repo={detail.repo} name={l} />
           ))}
         </header>
         <div className="px-5 py-4">

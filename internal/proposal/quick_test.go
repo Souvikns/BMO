@@ -21,6 +21,10 @@ const quickJSON = `{
     "evidence": [{"source": "thread", "ref": "#1842", "quote": "Running validate throws ENOENT"}]},
   "blocker": "Nobody has agreed on the design.",
   "next_step": "Label it and ask for the use case.",
+  "note": "A short line for the card.",
+  "effort": {"level": "15m", "why": "A small PR with a clear fix."},
+  "needs_decision": false,
+  "rule_matches": [],
   "actions": [
     {"kind": "label", "target": 1842, "op": "add", "name": "good first issue", "reason": "small"},
     {"kind": "comment", "target": 1842, "purpose": "request_info", "draft": "Could you share your use case?", "reason": "unclear"},

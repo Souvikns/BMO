@@ -1,4 +1,6 @@
 import { cn } from "cn";
+import { colorOf, labelStyle } from "@/lib/labels";
+import { useData } from "./store";
 
 /** A PR's CI state with a dot: green passing, red failing, yellow running. */
 export function CI({ state }: { state: string }) {
@@ -31,6 +33,32 @@ export function Chip({ children, attention }: { children: React.ReactNode; atten
       )}
     >
       {children}
+    </span>
+  );
+}
+
+/** A label chip in its GitHub colour; neutral until BMO has seen the colour. */
+export function Label({
+  repo,
+  name,
+  className,
+}: {
+  repo: string;
+  name: string;
+  className?: string;
+}) {
+  const hex = useData((s) => colorOf(s.overview?.labelColors, repo, name));
+  const style = labelStyle(hex);
+  return (
+    <span
+      style={style ?? undefined}
+      className={cn(
+        "inline-flex items-center rounded-full border px-2 py-px text-[11px] font-medium",
+        !style && "border-border bg-card text-foreground",
+        className,
+      )}
+    >
+      {name}
     </span>
   );
 }

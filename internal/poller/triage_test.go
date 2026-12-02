@@ -94,10 +94,10 @@ const (
 	quickModel = "q"
 	deepModel  = "d"
 	okReply    = `{"summary":"s","verdict":{"kind":"valid_bug","confidence":0.9,"evidence":[]},
-	"blocker":"b","next_step":"n","actions":[{"kind":"comment","target":1,"purpose":"nudge","draft":"Any update?","reason":"r"}]}`
+	"blocker":"b","next_step":"n","note":"a card note","effort":{"level":"2m","why":"w"},"needs_decision":false,"rule_matches":[],"actions":[{"kind":"comment","target":1,"purpose":"nudge","draft":"Any update?","reason":"r"}]}`
 	quickReply = `{"report":"feature","summary":"s","verdict":{"kind":"feature_request","confidence":0.9,"evidence":[]},
-	"blocker":"b","next_step":"n","actions":[{"kind":"comment","target":1,"purpose":"answer","draft":"See the docs.","reason":"r"}]}`
-	quickBugReply = `{"report":"bug","summary":"s","verdict":null,"blocker":"b","next_step":"n","actions":[]}`
+	"blocker":"b","next_step":"n","note":"a card note","effort":{"level":"2m","why":"w"},"needs_decision":false,"rule_matches":[],"actions":[{"kind":"comment","target":1,"purpose":"answer","draft":"See the docs.","reason":"r"}]}`
+	quickBugReply = `{"report":"bug","summary":"s","verdict":null,"blocker":"b","next_step":"n","note":"a card note","effort":{"level":"2m","why":"w"},"needs_decision":false,"rule_matches":[],"actions":[]}`
 )
 
 // scriptedEngine answers per model (quick or deep) and counts calls.
@@ -106,14 +106,19 @@ type scriptedEngine struct {
 	reply   engine.Reply
 	err     error
 	delay   time.Duration
+	hang    bool // wait for the caller's deadline instead of answering
 	calls   atomic.Int32
 	byModel sync.Map // model → *atomic.Int32
 	running atomic.Int32
 	maxRun  atomic.Int32
 }
 
-func (e *scriptedEngine) Complete(_ context.Context, req engine.Request) (engine.Reply, error) {
+func (e *scriptedEngine) Complete(ctx context.Context, req engine.Request) (engine.Reply, error) {
 	e.calls.Add(1)
+	if e.hang {
+		<-ctx.Done()
+		return engine.Reply{}, ctx.Err()
+	}
 	n, _ := e.byModel.LoadOrStore(req.Model, new(atomic.Int32))
 	n.(*atomic.Int32).Add(1)
 	now := e.running.Add(1)
@@ -258,8 +263,8 @@ func TestDeepLookRunsOnlyWhenAsked(t *testing.T) {
 	if err := p.triageRepo(ctx, src, repo); err != nil {
 		t.Fatal(err)
 	}
-	p.DeepLook(repo, 1900)
-	p.DeepLook(repo, 1842)
+	p.DeepLook(repo, 1900, "")
+	p.DeepLook(repo, 1842, "")
 	if s := p.Status(); s.DeepQueued != 2 || !p.DeepRequested(repo, 1900) {
 		t.Errorf("queued = %d", s.DeepQueued)
 	}
@@ -324,6 +329,18 @@ func TestTriageRepoOutcomes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAQuickRunPastItsTimeoutIsStillSaved(t *testing.T) {
+	ctx := context.Background()
+	eng := &scriptedEngine{hang: true}
+	p, st, src := triageSetup(t, TriageConfig{QuickTimeout: 20 * time.Millisecond}, eng)
+	if err := p.triageRepo(ctx, src, repo); err != nil {
+		t.Fatalf("a timed-out run must not fail the pass: %v", err)
+	}
+	if runs, _ := st.RunsSince(ctx, repo, proposal.Quick, t0); runs != 2 {
+		t.Errorf("saved runs = %d, want both timed-out runs recorded", runs)
 	}
 }
 

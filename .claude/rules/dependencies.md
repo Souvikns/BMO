@@ -18,7 +18,7 @@ dependency is not enough. Pin exact versions, especially Wails v3 and OpenCode.
 | Frontend | React, Vite, TypeScript, Tailwind v4 |
 | UI components | shadcn/ui (`radix-ui`, `class-variance-authority`, `cn`, `tw-animate-css`, `lucide-react` icons), `cmdk` for the command palette. Add components with `npx shadcn@4.23.1 add <name>` |
 | Fonts | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
-| Frontend state | Zustand, inbox window only (see `architecture.md`) |
+| Frontend state | Zustand, board window only (see `architecture.md`) |
 | Markdown | `react-markdown` + `remark-gfm`, through `components/Markdown.tsx` only: no raw HTML, links open in the browser, images aren't loaded |
 
 External programs: **OpenCode** (installed by the user, found on `PATH`,

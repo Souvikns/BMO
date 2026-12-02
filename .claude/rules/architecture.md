@@ -15,6 +15,8 @@ internal/
   store/         SQLite via sqlc and goose. The only package that runs SQL
   poller/        per-repo cursors, ticker, sync of issues, PRs and timelines; the triage queue and daily run cap
   thread/        groups issues and PRs into threads; facts that need no model (pure, no I/O)
+  board/         places threads in the board's columns: defaults, your columns, your drags (pure, no I/O)
+  people/        builds the Contributors view from synced threads (pure, no I/O)
   profile/       learns a repo's profile from GitHub: label meanings, which labels the AI may use
   clone/         shallow clones of watched repos; fixed-string search with the system git
   gather/        builds the prompt context for one thread, including code evidence from the clone
@@ -35,7 +37,7 @@ take on a second job.
   only `github` and `executor` may import `go-github`.
 - `engine` and `proposal` never import anything that touches GitHub or the database.
 - `gather` and `profile` read; they never write to GitHub or the store.
-- `thread` is pure: no GitHub, no store.
+- `thread`, `board` and `people` are pure: no GitHub, no store.
 - `clone` only runs `git`, with fixed arguments and never through a shell: no GitHub API, no store.
 - `github` reads through REST, plus one read-only GraphQL query for PR links
   and details (REST can't say which issues a PR closes).
@@ -46,7 +48,7 @@ take on a second job.
 
 ```
 frontend/src/
-  windows/       tray/, inbox/, firstrun/, settings/ — matching docs/ux-spec.md
+  windows/       board/ (the main window: board, card sheet, Contributors), firstrun/, repos/
   components/    shared UI (shadcn/ui components live in components/ui/)
   lib/           non-UI helpers
 ```
@@ -58,9 +60,9 @@ frontend/src/
 
 ## State
 
-- **Inbox window:** Zustand. Small stores per concern (items, selection and
-  toggled proposals, send buffer). Stores load from Go bindings and update from
-  Go events. Components read through selectors, never the whole store. The
-  keyboard handler and event listeners use `getState()` / `setState()`.
+- **Board window:** Zustand. Small stores per concern (UI state, data from Go).
+  Stores load from Go bindings and update from Go events. Components read
+  through selectors, never the whole store. Event listeners use `getState()` /
+  `setState()`.
 - **Every other window:** plain React (`useState`, `useReducer`, context).
-  A window gets a Zustand store only when it develops the inbox's needs.
+  A window gets a Zustand store only when it develops the board's needs.

@@ -47,19 +47,19 @@ func main() {
 
 	// Windows and the app are created below; these callbacks only run after app.Run starts.
 	var a *application.App
-	var inbox, firstRun, repos *application.WebviewWindow
+	var boardWin, firstRun, repos *application.WebviewWindow
 	clones := newClones(stateDir)
 	poll := poller.New(st, githubSource, poller.RealClock{}, syncEvery, func() {
-		a.Event.Emit(app.EventInboxChanged)
+		a.Event.Emit(app.EventBoardChanged)
 	}, triageConfig(st, clones, stateDir))
 	writer, sending := githubWriter()
 	exec := executor.New(st, writer, poller.RealClock{}, func() {
-		a.Event.Emit(app.EventInboxChanged)
+		a.Event.Emit(app.EventBoardChanged)
 	}, func(string) { poll.SyncNow() })
 	setup := app.NewSetup(st, func() {
 		firstRun.Hide()
-		inbox.Show()
-		inbox.Focus()
+		boardWin.Show()
+		boardWin.Focus()
 		poll.SyncNow()
 	}, func() {
 		poll.SyncNow()
@@ -73,9 +73,11 @@ func main() {
 		Description: "Your maintainer sidekick",
 		Services: []application.Service{
 			application.NewService(setup),
-			application.NewService(app.NewInbox(app.InboxDeps{
+			application.NewService(app.NewBoard(app.BoardDeps{
 				Store: st, Poller: poll, Executor: exec, DryRun: !sending,
-				OpenRepos: func() { openRepos(repos) }, Now: time.Now, StallAfter: stallAfter,
+				OpenRepos:    func() { openRepos(repos) },
+				TrackRecords: func(logins []string) { go poll.SyncTrackRecords(ctx, logins) },
+				Now:          time.Now, StallAfter: stallAfter,
 			})),
 		},
 		Assets: application.AssetOptions{
@@ -87,12 +89,12 @@ func main() {
 		},
 	})
 
-	inbox = newWindow(a, "inbox", "BMO — Inbox", "/", 1440, 900, true)
+	boardWin = newWindow(a, "board", "BMO — Board", "/", 1440, 900, true)
 	firstRun = newWindow(a, "firstrun", "Welcome to BMO", "/#/firstrun", 960, 680, len(watched) > 0)
 	repos = newWindow(a, "repos", "BMO — Watched repos", "/#/repos", 960, 680, true)
 
 	menu := a.NewMenu()
-	menu.Add("Open Inbox").OnClick(func(*application.Context) { showWindow(inbox) })
+	menu.Add("Open Board").OnClick(func(*application.Context) { showWindow(boardWin) })
 	menu.Add("Watched Repos…").OnClick(func(*application.Context) { openRepos(repos) })
 	menu.AddSeparator()
 	menu.Add("Quit BMO").OnClick(func(*application.Context) { a.Quit() })

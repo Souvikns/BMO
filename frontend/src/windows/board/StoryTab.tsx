@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { useState } from "react";
 import { Markdown } from "@/components/Markdown";
-import { describeEvent, foldBots, shortDate } from "@/lib/inbox";
+import { describeEvent, foldBots, shortDate } from "@/lib/format";
 import type {
   Detail,
   PRDetail,

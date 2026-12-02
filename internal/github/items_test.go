@@ -37,7 +37,7 @@ func TestListItems(t *testing.T) {
 				}
 				_, _ = w.Write([]byte(`[
 					{"number":1842,"title":"crash","state":"open","user":{"login":"newdev","type":"User"},
-					 "author_association":"FIRST_TIME_CONTRIBUTOR","labels":[{"name":"bug"}],"assignees":[{"login":"souvikns"}],
+					 "author_association":"FIRST_TIME_CONTRIBUTOR","labels":[{"name":"bug","color":"d73a4a"}],"assignees":[{"login":"souvikns"}],
 					 "created_at":"2026-11-28T09:00:00Z","updated_at":"2026-11-30T09:00:00Z"},
 					{"number":1851,"title":"fix","state":"closed","draft":true,"user":{"login":"dependabot[bot]","type":"Bot"},
 					 "pull_request":{"url":"x","merged_at":"2026-11-30T10:00:00Z"}}
@@ -51,7 +51,7 @@ func TestListItems(t *testing.T) {
 				t.Fatalf("got %d items", len(items))
 			}
 			is, pr := items[0], items[1]
-			if is.Kind != thread.Issue || is.Repo != "asyncapi/cli" || is.Labels[0] != "bug" ||
+			if is.Kind != thread.Issue || is.Repo != "asyncapi/cli" || is.Labels[0] != "bug" || is.LabelColors["bug"] != "d73a4a" ||
 				is.Assignees[0] != "souvikns" || is.AuthorAssociation != "FIRST_TIME_CONTRIBUTOR" {
 				t.Errorf("issue = %+v", is)
 			}

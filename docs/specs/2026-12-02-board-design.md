@@ -1,6 +1,7 @@
 # Board: the triage board that replaces the inbox
 
-Status: design, agreed in discussion on 2026-12-02. Not built. Wireframes:
+Status: built on branch `board` (steps 1–4 of §8); see §10 for where the build
+differs from this design. Wireframes:
 `temp/Maintainer Triage Agent — Wireframes-png/` (Board, Issue opened from the board,
 Contributors).
 
@@ -58,7 +59,7 @@ Each card is in exactly one column. Go places it; the model never does. First ma
 | Column | Whose move | A card lands here when |
 | --- | --- | --- |
 | Inbox | BMO | not assessed yet, or the last run failed |
-| Needs your OK | you | suggestions undecided, low confidence, unreadable, or a tool-use flag |
+| Needs your OK | you | a suggested close, low confidence, unreadable, or a tool-use flag. Other suggestions show as a count on the card wherever it sits |
 | Needs a decision | you | the model flags a feature or idea that needs a yes/no or a design first |
 | Waiting on author | author | the author's move; shows "Nudge in N days" |
 | Needs review | you | a PR is ready for review, or new commits since your review |
@@ -144,9 +145,39 @@ work in progress, stalled > 10 days, first-timers this week. Built from synced d
 Then, from the earlier list: activity log, tray popover and notifications, settings,
 keymap.
 
-## 9. Open questions
+## 9. Decisions on the open questions
 
-- Is "Inbox list" (a table of the same cards, from the wireframe tabs) kept as a second
-  view, or dropped?
-- Nudge timer lengths per repo (default 14 days, then a close suggestion 14 days later?).
-- Dismiss: hide a card until the thread changes, or remove it from the board for good?
+- **Inbox list** is dropped; the board is the only view of the cards.
+- **Nudge timer** is per repo, 14 days by default (0 turns it off), set in Your rules.
+  Past it, BMO suggests a polite nudge; past twice that, a kind close (`not_planned`).
+  A PR nobody has reviewed gets another nudge instead of a close: it may have gone stale waiting on us.
+  Both are Go templates and need approval. They appear when the thread is next read,
+  which for a quiet thread is the stall re-read (every 7 days).
+- **Dismiss** hides a card until its thread changes (same fingerprint rule as a drag).
+
+## 10. As built
+
+- Packages: `internal/board` (columns, placement, conditions, saved views, nudge
+  timer) and `internal/people` (Contributors) are pure; `app.Board` replaces
+  `app.Inbox`; the frontend is `windows/board`.
+- Column order when nothing else applies: a thread BMO has read, with nothing to
+  suggest and nobody on it, goes to **Needs a decision** ("take it, open it up or
+  close it"), not Needs your OK. A thread where you approved a comment or close goes
+  to **Waiting on author** until the next read.
+- Conditions: label, repo, kind, assignee, PR status, age, quiet days, effort, author
+  kind, rule matched. **Milestone** isn't synced yet, so it isn't a condition.
+- Sorts: quickest first, waiting longest, newest, last activity. **👍** needs
+  reactions, which aren't synced yet.
+- Rules are checked in the quick pass and in deep looks. A rule's ref is its
+  database id (`R12`), so matches stay meaningful when rules are edited. The model
+  can't set an action's `rule` field or use the `rule` comment purpose; only Go does.
+- A rule's column move is board-only and automatic, so it isn't listed as a
+  suggestion. Suggestions are tagged **GitHub** or **Recorded, not sent yet**
+  (assign and review requests, until the executor sends them).
+- Triage tab: BMO's read, effort, whose move, blocker and next step, rules matched,
+  evidence, what BMO already did. The wireframe's **template check** and **similar
+  issues** need data the pipeline doesn't keep yet.
+- **Re-run with a hint** runs a deep look with the maintainer's hint in the trusted
+  header of the prompt.
+- Track records: one search per person (`is:pr is:merged author:… repo:…`),
+  cached for a day, fetched in the background 3 s apart.

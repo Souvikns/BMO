@@ -65,10 +65,12 @@ func toItem(fullName string, is *gogh.Issue) thread.Item {
 		CreatedAt:         is.GetCreatedAt().Time,
 		UpdatedAt:         is.GetUpdatedAt().Time,
 		Labels:            []string{},
+		LabelColors:       map[string]string{},
 		Assignees:         []string{},
 	}
 	for _, l := range is.Labels {
 		it.Labels = append(it.Labels, l.GetName())
+		it.LabelColors[l.GetName()] = l.GetColor()
 	}
 	for _, a := range is.Assignees {
 		it.Assignees = append(it.Assignees, a.GetLogin())

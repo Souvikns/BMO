@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Souvikns/BMO/internal/store"
@@ -68,7 +69,8 @@ type Poller struct {
 	mu       sync.Mutex
 	src      Source
 	stat     Status
-	requests map[thread.Ref]bool // threads asked for with DeepLook
+	requests map[thread.Ref]string // threads asked for with DeepLook, with the maintainer's hint
+	records  atomic.Bool           // a track record fetch is running
 }
 
 // New returns a poller. source builds the GitHub client; it's called again

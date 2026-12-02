@@ -173,3 +173,22 @@ func TestMissingIssues(t *testing.T) {
 		t.Errorf("MissingIssues = %v, want [4 5]", got)
 	}
 }
+
+func TestClosedThreads(t *testing.T) {
+	now := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	since := now.Add(-14 * 24 * time.Hour)
+	recent, old := now.Add(-time.Hour), now.Add(-30*24*time.Hour)
+	items := []Item{
+		{Repo: "o/r", Number: 1, Kind: Issue, State: Closed, UpdatedAt: recent},
+		{Repo: "o/r", Number: 2, Kind: PR, State: Merged, UpdatedAt: recent, Closes: []Ref{{Repo: "o/r", Number: 1}}},
+		{Repo: "o/r", Number: 3, Kind: Issue, State: Closed, UpdatedAt: old},
+		{Repo: "o/r", Number: 4, Kind: PR, State: Closed, UpdatedAt: recent},
+		{Repo: "o/r", Number: 5, Kind: Issue, State: Open, UpdatedAt: recent},
+		{Repo: "o/r", Number: 6, Kind: Issue, State: Closed, UpdatedAt: recent},
+		{Repo: "o/r", Number: 7, Kind: PR, State: Open, UpdatedAt: recent, Closes: []Ref{{Repo: "o/r", Number: 6}}},
+	}
+	got := ClosedSince("o/r", items, since)
+	if len(got) != 2 || got[0].Anchor != 1 || len(got[0].PRs) != 1 || got[1].Anchor != 4 || !got[1].Rogue {
+		t.Errorf("closed = %+v", got)
+	}
+}

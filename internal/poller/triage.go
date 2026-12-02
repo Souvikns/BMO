@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Souvikns/BMO/internal/board"
 	"github.com/Souvikns/BMO/internal/gather"
 	"github.com/Souvikns/BMO/internal/proposal"
 	"github.com/Souvikns/BMO/internal/store"
@@ -70,7 +71,8 @@ type Job struct {
 	Thread      thread.Thread
 	Fingerprint string
 	Move        thread.Move
-	Stall       bool // due only because it stalled
+	Stall       bool   // due only because it stalled
+	Hint        string // the maintainer's hint, for a re-run they asked for
 }
 
 // due lists the threads to assess: never assessed, changed since the last
@@ -156,24 +158,27 @@ func (p *Poller) assessOne(ctx context.Context, r run, pass proposal.Pass, j Job
 	t := j.Thread
 	key := fmt.Sprintf("%s#%d", t.Repo, t.Anchor)
 	o := gather.Options{Model: p.triage.DeepModel, Now: p.clock.Now(), All: r.threads, Issues: r.src, NoCode: r.noCode}
+	// The quick timeout bounds the gather and the model call only: saving
+	// must still work after a run times out, so the failure is recorded.
+	runCtx := ctx
 	if pass == proposal.Quick {
 		// The quick pass sees only the thread: no clone, no diffs, no GitHub search.
 		o.Model, o.Issues, o.NoCode = p.triage.QuickModel, nil, "quick pass"
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, p.triage.QuickTimeout)
+		runCtx, cancel = context.WithTimeout(ctx, p.triage.QuickTimeout)
 		defer cancel()
 	} else {
 		p.saveDiffs(ctx, r.src, t)
 	}
-	in, notes, err := p.triage.Gather.Thread(ctx, t, o)
+	in, notes, err := p.triage.Gather.Thread(runCtx, t, o)
 	if err != nil {
 		return fmt.Errorf("gather %s: %w", key, err)
 	}
-	in.Pass = pass
+	in.Pass, in.Hint = pass, j.Hint
 	if pass == proposal.Quick {
 		notes = gather.Notes{}
 	}
-	res, err := proposal.Assess(ctx, r.c, in)
+	res, err := proposal.Assess(runCtx, r.c, in)
 	a := store.Assessment{
 		Pass: pass, Repo: t.Repo, Anchor: t.Anchor, Fingerprint: j.Fingerprint, CreatedAt: p.clock.Now(),
 		Model: res.Model, Attempts: max(res.Attempts, 1), Move: j.Move, Prompt: res.Prompt,
@@ -189,6 +194,10 @@ func (p *Poller) assessOne(ctx context.Context, r run, pass proposal.Pass, j Job
 	state := ""
 	switch {
 	case err == nil:
+		// Go adds what the maintainer's rules and nudge timer suggest; the
+		// model only said which rules matched.
+		res.Assessment.Actions = append(res.Assessment.Actions, proposal.RuleActions(in, res.Assessment)...)
+		res.Assessment.Actions = append(res.Assessment.Actions, p.nudges(ctx, t, res.Assessment.Actions)...)
 		a.Outcome, a.Result = store.OutcomeOK, res.Assessment
 		state = stateFor(prev, hadPrev, j, res.Assessment)
 	case errors.Is(err, proposal.ErrToolUse):
@@ -206,6 +215,36 @@ func (p *Poller) assessOne(ctx context.Context, r run, pass proposal.Pass, j Job
 	slog.Info("assessed", "thread", key, "pass", pass, "outcome", a.Outcome, "attempts", a.Attempts,
 		"took", took.Round(time.Second), "inputTokens", a.InputTokens, "promptChars", len(res.Prompt), "rejected", res.Rejected)
 	p.onChange()
+	return nil
+}
+
+// nudges suggests a polite nudge once a thread has waited on its author past
+// the repo's nudge timer, and a kind close after twice as long, unless the
+// model already proposed one. Both still need approval.
+func (p *Poller) nudges(ctx context.Context, t thread.Thread, have []proposal.Action) []proposal.Action {
+	it, since := board.WaitingOnAuthor(t)
+	if it == nil {
+		return nil
+	}
+	days, err := p.store.NudgeDays(ctx, t.Repo)
+	if err != nil {
+		slog.Warn("nudge timer", "repo", t.Repo, "err", err)
+		return nil
+	}
+	if slices.ContainsFunc(have, func(a proposal.Action) bool {
+		return a.Target == it.Number && (a.Kind == proposal.ActClose || a.Kind == proposal.ActComment && a.Purpose == "nudge")
+	}) {
+		return nil
+	}
+	// A PR nobody ever reviewed may have gone stale waiting on us, so it
+	// gets another nudge rather than a close.
+	unreviewed := it.Kind == thread.PR && len(it.Reviews) == 0
+	switch n := board.NudgeFor(since, p.clock.Now(), days); {
+	case n.CloseDue && !unreviewed:
+		return []proposal.Action{proposal.KindClose(it.Number, it.Author)}
+	case n.Due, n.CloseDue:
+		return []proposal.Action{proposal.Nudge(it.Number, it.Author)}
+	}
 	return nil
 }
 

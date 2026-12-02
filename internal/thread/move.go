@@ -33,7 +33,7 @@ func WhoseMove(t Thread, now time.Time, stallAfter time.Duration) Move {
 		you = append(you, fmt.Sprintf("@%s is waiting on a maintainer", w.Who))
 	}
 	for _, pr := range t.PRs {
-		switch who, why := prMove(pr); who {
+		switch who, why := PRMove(pr); who {
 		case You:
 			you = append(you, why)
 		case Author:
@@ -53,8 +53,8 @@ func WhoseMove(t Thread, now time.Time, stallAfter time.Duration) Move {
 	return m
 }
 
-// prMove is whose move one open PR is waiting on; the first match wins.
-func prMove(pr Item) (Who, string) {
+// PRMove is whose move one open PR is waiting on; the first match wins.
+func PRMove(pr Item) (Who, string) {
 	n := pr.Number
 	changes := latestReview(pr, "CHANGES_REQUESTED")
 	switch {

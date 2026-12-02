@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Row } from "../../bindings/github.com/Souvikns/BMO/internal/app/models";
 import type { Event } from "../../bindings/github.com/Souvikns/BMO/internal/thread/models";
-import { describeEvent, filterCounts, filterRows, foldBots, nextFilter, shortAge } from "./inbox";
-
-const row = (anchor: number, filter: string) => ({ anchor, filter }) as Row;
+import { describeEvent, foldBots, shortAge } from "./format";
 
 const event = (over: Partial<Event>): Event => ({
   number: 1,
@@ -16,25 +13,6 @@ const event = (over: Partial<Event>): Event => ({
   detail: "",
   ref: null,
   ...over,
-});
-
-describe("filters", () => {
-  const rows = [row(1, "issue+pr"), row(2, "issue"), row(3, "rogue"), row(4, "issue")];
-
-  it("filters rows by tab", () => {
-    expect(filterRows(rows, "all")).toHaveLength(4);
-    expect(filterRows(rows, "issue").map((r) => r.anchor)).toEqual([2, 4]);
-    expect(filterRows(rows, "rogue").map((r) => r.anchor)).toEqual([3]);
-  });
-
-  it("counts each tab", () => {
-    expect(filterCounts(rows)).toEqual({ all: 4, "issue+pr": 1, issue: 2, rogue: 1 });
-  });
-
-  it("cycles tabs", () => {
-    expect(nextFilter("all")).toBe("issue+pr");
-    expect(nextFilter("rogue")).toBe("all");
-  });
 });
 
 describe("shortAge", () => {

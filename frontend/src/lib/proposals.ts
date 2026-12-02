@@ -14,7 +14,9 @@ export function actionTitle(a: Action): string {
         ? `Remove label "${a.name}" from #${a.target}`
         : `Add label "${a.name}" to #${a.target}`;
     case "comment":
-      return `Comment on #${a.target} (${(a.purpose ?? "").replace("_", " ")})`;
+      return a.purpose === "rule"
+        ? `Post your comment on #${a.target}`
+        : `Comment on #${a.target} (${(a.purpose ?? "").replace("_", " ")})`;
     case "close":
       return a.reason_code === "duplicate"
         ? `Close #${a.target} as duplicate of #${a.duplicate_of}`
