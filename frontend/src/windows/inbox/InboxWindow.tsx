@@ -5,10 +5,12 @@ import { Keycap } from "@/components/Keycap";
 import { Button } from "@/components/ui/button";
 import { clockTime, nextFilter, shortAge } from "@/lib/inbox";
 import { editableText } from "@/lib/proposals";
+import { inFlight } from "@/lib/sends";
 import * as Inbox from "../../../bindings/github.com/Souvikns/BMO/internal/app/inbox";
 import type {
   Detail,
   Overview,
+  ProposalView,
 } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
 import { Sidebar, SidebarRail } from "./Sidebar";
 import {
@@ -20,6 +22,7 @@ import {
   moveAction,
   proposals,
   refresh,
+  retrySend,
   setFilter,
   showView,
   useData,
@@ -66,6 +69,7 @@ export function InboxWindow() {
 
 function Header() {
   const status = useData((s) => s.overview?.status);
+  const dryRun = useData((s) => s.overview?.dryRun ?? false);
   const error = useData((s) => s.error);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -106,6 +110,14 @@ function Header() {
         )}
         <span className="whitespace-nowrap text-muted-foreground">{triage}</span>
         <div className="flex min-w-0 items-center justify-end gap-3">
+          {dryRun && (
+            <span
+              title="Development build: approved actions are logged, not sent to GitHub. Run BMO_SEND=1 task dev to send."
+              className="shrink-0 rounded-full border border-attention/40 bg-attention-soft px-2 py-0.5 text-attention text-xs"
+            >
+              Dry run
+            </span>
+          )}
           <span className="truncate text-muted-foreground">{text}</span>
           <Button
             variant="ghost"
@@ -218,17 +230,30 @@ function keyAction(
     case "o":
       return () => openOnGitHub(detail);
     case "a":
-      return focusedIs((d) => d === "pending" || d === "rejected")
+      return focusedIs(
+        (p) => decidable(p) && (p.decision === "pending" || p.decision === "rejected"),
+      )
         ? () => void decide("approved")
         : undefined;
     case "x":
-      return focusedIs((d) => d !== "rejected") ? () => void decide("rejected") : undefined;
+      return focusedIs((p) => decidable(p) && p.decision !== "rejected")
+        ? () => void decide("rejected")
+        : undefined;
     case "d":
       return detail ? () => void deepLook(detail) : undefined;
     case "u":
-      return focusedIs((d) => d !== "pending") ? () => void decide("pending") : undefined;
+      return focusedIs(
+        (p) =>
+          p.decision !== "pending" && p.send?.state !== "sending" && p.send?.state !== "undoing",
+      )
+        ? () => void decide("pending")
+        : undefined;
+    case "r": {
+      const send = focused()?.send;
+      return send?.state === "failed" ? () => void retrySend(send.id) : undefined;
+    }
     case "e":
-      return editFocused(detail);
+      return focusedIs(decidable) ? editFocused(detail) : undefined;
     case "J":
       return () => moveAction(1);
     case "K":
@@ -241,10 +266,15 @@ function keyAction(
   return undefined;
 }
 
-/** Reports whether a proposal is focused and its decision passes ok. */
-function focusedIs(ok: (decision: string) => boolean): boolean {
+/** Reports whether a proposal is focused and passes ok. */
+function focusedIs(ok: (p: ProposalView) => boolean): boolean {
   const p = focused();
-  return p !== undefined && ok(p.decision);
+  return p !== undefined && ok(p);
+}
+
+/** Whether a proposal can still be decided: its action isn't queued, sending or sent. */
+function decidable(p: ProposalView): boolean {
+  return !inFlight(p.send) && p.send?.state !== "queued";
 }
 
 /** Starts editing the focused proposal's text, when it has any. */
@@ -262,7 +292,8 @@ const KEYS: [string, string][] = [
   ["o", "Open on GitHub"],
   ["⇧J / ⇧K", "Next / previous proposed action"],
   ["a / e / x", "Approve / edit / reject the focused action"],
-  ["u", "Undo the decision: back to pending"],
+  ["u", "Undo: take back inside 10 s, or undo on GitHub"],
+  ["r", "Retry a failed send"],
   ["d", "Ask for a deep look (code, diffs, duplicates)"],
   ["g then i / r / w", "Go to Ready / Authors replied / Waiting"],
   ["⌘R", "Sync now"],
@@ -289,7 +320,7 @@ function KeyHelp({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
         <p className="mt-3 text-muted-foreground text-xs">
-          Approving records your decision; sending arrives with the executor.
+          Approved labels, comments and closes go to GitHub after 10 seconds. Notes never do.
         </p>
       </div>
     </div>

@@ -12,7 +12,9 @@ includes:
 
 tasks:
   dev:
-    summary: Runs the app in development mode with live reload
+    summary: Runs the app in development mode with live reload. Dry run; BMO_SEND=1 task dev sends to GitHub
+    env:
+      BMO_DRY_RUN: "1" # approved actions are logged, not sent (docs/specs/2026-12-02-executor-design.md §5)
     cmds:
       - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
 

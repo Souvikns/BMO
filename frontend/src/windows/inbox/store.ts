@@ -195,8 +195,9 @@ export function moveAction(delta: number): void {
 }
 
 /**
- * Records a decision on the focused proposal, then reloads. A decided
- * proposal can be switched or set back to pending; nothing is sent yet.
+ * Records a decision on the focused proposal, then reloads. Approving an
+ * action BMO sends starts the 10-second buffer; pending takes it back, or
+ * undoes it on GitHub once it's sent.
  */
 export async function decide(
   decision: "approved" | "rejected" | "edited" | "pending",
@@ -208,17 +209,50 @@ export async function decide(
   if (!p) return;
   try {
     await Inbox.Decide(p.id, decision, edited ?? null);
-    const notice = {
-      approved: "Approved. Shadow mode: BMO doesn't write to GitHub yet.",
-      edited: "Edited and approved. Shadow mode: BMO doesn't write to GitHub yet.",
-      rejected: "Rejected.",
-      pending: "Back to pending.",
-    }[decision];
-    // Undo keeps the focus on the card; a decision moves on to the next pending one.
-    useNav.setState({ editing: false, action: decision === "pending" ? at : -1, notice });
+    useNav.setState({
+      editing: false,
+      // Undo keeps the focus on the card; a decision moves on to the next pending one.
+      action: decision === "pending" ? at : -1,
+      notice: decisionNotice(p, decision, useData.getState().overview?.dryRun ?? true),
+    });
     await refresh();
   } catch (err) {
-    useData.setState({ error: message(err) });
+    useNav.setState({ notice: message(err) });
+  }
+}
+
+function decisionNotice(p: ProposalView, decision: string, dryRun: boolean): string {
+  if (decision === "pending")
+    return p.send?.state === "sent" ? "Undone on GitHub." : "Back to pending.";
+  if (decision === "rejected") return "Rejected.";
+  if (!p.sendable)
+    return p.action.kind === "note"
+      ? "Noted."
+      : "Approved. BMO doesn't send this kind of action yet.";
+  return dryRun
+    ? "Sending in 10 s (dry run: logged, not sent). Press u to take it back."
+    : "Sending in 10 s. Press u to take it back.";
+}
+
+/** Undoes a sent action on GitHub. */
+export async function undoSend(sendID: number): Promise<void> {
+  try {
+    await Inbox.UndoSend(sendID);
+    useNav.setState({ notice: "Undone on GitHub." });
+    await refresh();
+  } catch (err) {
+    useNav.setState({ notice: message(err) });
+  }
+}
+
+/** Sends a failed action again, after the buffer. */
+export async function retrySend(sendID: number): Promise<void> {
+  try {
+    await Inbox.RetrySend(sendID);
+    useNav.setState({ notice: "Retrying in 10 s." });
+    await refresh();
+  } catch (err) {
+    useNav.setState({ notice: message(err) });
   }
 }
 
