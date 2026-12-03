@@ -6,8 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Souvikns/BMO/internal/board"
+	"github.com/Souvikns/BMO/internal/engine"
 	"github.com/Souvikns/BMO/internal/gather"
 	"github.com/Souvikns/BMO/internal/proposal"
+	"github.com/Souvikns/BMO/internal/store"
 	"github.com/Souvikns/BMO/internal/thread"
 )
 
@@ -94,10 +97,67 @@ func TestNudgeTimer(t *testing.T) {
 	if got := p.nudges(ctx, asked(15), model); len(got) != 0 {
 		t.Errorf("the model already nudged: %+v", got)
 	}
-	if err := p.store.SaveNudgeDays(ctx, repo, 0); err != nil {
+	if err := p.store.SaveStalePolicy(ctx, repo, board.Stale{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := p.nudges(ctx, asked(30), nil); len(got) != 0 {
 		t.Errorf("nudges off: %+v", got)
+	}
+}
+
+func TestSettingsApplyToTheNextPass(t *testing.T) {
+	ctx := context.Background()
+	eng := &scriptedEngine{reply: engine.Reply{Text: quickReply}}
+	p, st, src := triageSetup(t, TriageConfig{}, eng)
+	if err := st.SaveSettings(ctx, store.Settings{QuickModel: "other/quick"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.triageRepo(ctx, src, repo); err != nil {
+		t.Fatal(err)
+	}
+	if n := eng.callsFor("other/quick"); n != 2 {
+		t.Errorf("calls with the saved quick model = %d, want 2", n)
+	}
+	if err := st.SaveSettings(ctx, store.Settings{SyncMinutes: 9}); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.interval(ctx); got != 9*time.Minute {
+		t.Errorf("interval = %s", got)
+	}
+}
+
+func TestAnActionTurnedOffIsNotSuggested(t *testing.T) {
+	ctx := context.Background()
+	p, st, src := triageSetup(t, TriageConfig{}, twoPass(quickReply)) // quickReply drafts a comment
+	if err := st.SaveActionMode(ctx, repo, "comment", store.ModeOff); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.triageRepo(ctx, src, repo); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := latest(t, st, 1900)
+	for _, act := range a.Result.Actions {
+		if act.Kind == proposal.ActComment {
+			t.Errorf("comment suggested while comments are off: %+v", act)
+		}
+	}
+}
+
+func TestSettingsChooseTheEngine(t *testing.T) {
+	ctx := context.Background()
+	opencode := &scriptedEngine{reply: engine.Reply{Text: quickReply}}
+	claude := &scriptedEngine{reply: engine.Reply{Text: quickReply}}
+	tc := TriageConfig{ClaudeQuickModel: "claude-haiku-5-5", Engines: map[string]func(context.Context) (proposal.Completer, error){
+		engine.NameClaude: func(context.Context) (proposal.Completer, error) { return claude, nil },
+	}}
+	p, st, src := triageSetup(t, tc, opencode)
+	if err := st.SaveSettings(ctx, store.Settings{Engine: engine.NameClaude}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.triageRepo(ctx, src, repo); err != nil {
+		t.Fatal(err)
+	}
+	if opencode.calls.Load() != 0 || claude.callsFor("claude-haiku-5-5") != 2 {
+		t.Errorf("opencode calls = %d, claude calls = %d", opencode.calls.Load(), claude.calls.Load())
 	}
 }

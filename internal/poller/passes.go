@@ -22,7 +22,7 @@ func (p *Poller) quickPass(ctx context.Context, r run, repo string, jobs []Job, 
 	p.setStatus(func(s *Status) { s.QuickDone, s.QuickTotal = 0, len(jobs) })
 	defer p.setStatus(func(s *Status) { s.QuickDone, s.QuickTotal = 0, 0 })
 
-	sem := make(chan struct{}, p.triage.QuickParallel)
+	sem := make(chan struct{}, r.tc.QuickParallel)
 	var (
 		wg       sync.WaitGroup
 		mu       sync.Mutex
@@ -34,7 +34,7 @@ func (p *Poller) quickPass(ctx context.Context, r run, repo string, jobs []Job, 
 		sem <- struct{}{}
 		used, err := p.store.RunsSince(ctx, repo, proposal.Quick, since)
 		mu.Lock()
-		over := err == nil && used+inFlight*runsPerJob >= p.triage.QuickCap
+		over := err == nil && used+inFlight*runsPerJob >= r.tc.QuickCap
 		stop := err != nil || over || firstErr != nil
 		if !stop {
 			inFlight++
@@ -146,11 +146,12 @@ func (p *Poller) runDeepRequests(ctx context.Context) {
 // deepOne gives one thread a deep look, within the repo's deep daily cap.
 func (p *Poller) deepOne(ctx context.Context, ref thread.Ref, hint string) error {
 	key := fmt.Sprintf("%s#%d", ref.Repo, ref.Number)
+	tc := p.config(ctx)
 	used, err := p.store.RunsSince(ctx, ref.Repo, proposal.Deep, startOfDay(p.clock.Now()))
 	if err != nil {
 		return err
 	}
-	if used >= p.triage.DeepCap {
+	if used >= tc.DeepCap {
 		p.setStatus(func(s *Status) { s.TriageNote = "Daily deep look cap reached for " + ref.Repo })
 		return nil
 	}
@@ -158,7 +159,7 @@ func (p *Poller) deepOne(ctx context.Context, ref thread.Ref, hint string) error
 	if err != nil {
 		return err
 	}
-	c, err := p.triage.Engine(ctx)
+	c, err := tc.Engine(ctx)
 	if err != nil {
 		return err
 	}
@@ -178,8 +179,8 @@ func (p *Poller) deepOne(ctx context.Context, ref thread.Ref, hint string) error
 	p.setStatus(func(s *Status) { s.Triaging = key })
 	defer p.setStatus(func(s *Status) { s.Triaging = "" })
 	t, now := threads[i], p.clock.Now()
-	j := Job{Thread: t, Fingerprint: thread.Fingerprint(t), Move: thread.WhoseMove(t, now, p.triage.StallAfter), Hint: hint}
-	r := run{src: src, c: c, threads: threads, noCode: p.updateClone(ctx, ref.Repo)}
+	j := Job{Thread: t, Fingerprint: thread.Fingerprint(t), Move: thread.WhoseMove(t, now, tc.StallAfter), Hint: hint}
+	r := run{tc: tc, src: src, c: c, threads: threads, noCode: p.updateClone(ctx, ref.Repo)}
 	prev, hadPrev := marks[t.Anchor]
 	return p.assessOne(ctx, r, proposal.Deep, j, prev.Who, hadPrev)
 }

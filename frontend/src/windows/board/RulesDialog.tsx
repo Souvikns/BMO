@@ -41,16 +41,6 @@ export function RulesDialog({ repo }: { repo: string }) {
       setError(message(err));
     }
   };
-  const setNudge = async (days: number) => {
-    try {
-      await Board.SetNudgeDays(repo, days);
-      await load();
-      await refresh();
-    } catch (err) {
-      setError(message(err));
-    }
-  };
-
   return (
     <Dialog title="Your rules" onClose={close}>
       <div className="flex items-center gap-2 text-sm">
@@ -129,24 +119,17 @@ export function RulesDialog({ repo }: { repo: string }) {
           + New rule
         </Button>
       )}
-      {data && (
-        <label className="flex items-center gap-2 border-border border-t pt-4 text-sm">
-          Suggest a nudge after
-          <input
-            className={`${field} w-16`}
-            type="number"
-            min={0}
-            max={365}
-            defaultValue={data.nudgeDays}
-            key={`${repo}-${data.nudgeDays}`}
-            onBlur={(e) =>
-              Number(e.target.value) !== data.nudgeDays &&
-              void setNudge(Number(e.target.value) || 0)
-            }
-          />
-          days waiting on the author, and a kind close after twice that. 0 turns it off.
-        </label>
-      )}
+      <p className="border-border border-t pt-4 text-muted-foreground text-sm">
+        Nudge and close timers, and which kinds of action BMO suggests, are in{" "}
+        <button
+          type="button"
+          className="underline underline-offset-2"
+          onClick={() => void Board.OpenSettings()}
+        >
+          Settings
+        </button>
+        .
+      </p>
       {error && <p className="text-destructive text-sm">{error}</p>}
     </Dialog>
   );

@@ -22,7 +22,7 @@ type Board struct {
 	poller       *poller.Poller
 	executor     *executor.Executor
 	dryRun       bool // approved actions are logged, not sent
-	openRepos    func()
+	openSettings func()
 	trackRecords func(logins []string)
 	now          func() time.Time
 	stallAfter   time.Duration
@@ -34,7 +34,7 @@ type BoardDeps struct {
 	Poller       *poller.Poller
 	Executor     *executor.Executor
 	DryRun       bool
-	OpenRepos    func()                // shows the Watched Repos window
+	OpenSettings func()                // shows the Settings window
 	TrackRecords func(logins []string) // fetches merged PR counts in the background
 	Now          func() time.Time
 	StallAfter   time.Duration
@@ -43,7 +43,7 @@ type BoardDeps struct {
 // NewBoard returns the board service.
 func NewBoard(d BoardDeps) *Board {
 	return &Board{
-		store: d.Store, poller: d.Poller, executor: d.Executor, dryRun: d.DryRun, openRepos: d.OpenRepos,
+		store: d.Store, poller: d.Poller, executor: d.Executor, dryRun: d.DryRun, openSettings: d.OpenSettings,
 		trackRecords: d.TrackRecords, now: d.Now, stallAfter: d.StallAfter,
 	}
 }
@@ -134,7 +134,7 @@ func (b *Board) Cards(ctx context.Context) ([]Card, error) {
 	cards := []Card{}
 	for _, e := range snap.entries {
 		if !e.dismissed {
-			cards = append(cards, b.card(e, snap.cols, snap.nudgeDays[e.f.Thread.Repo]))
+			cards = append(cards, b.card(e, snap.cols, snap.stale[e.f.Thread.Repo]))
 		}
 	}
 	return cards, nil
@@ -168,9 +168,9 @@ func (b *Board) Dismiss(ctx context.Context, repo string, anchor int) error {
 	return b.store.SetBoardCard(ctx, t.Key(), thread.Fingerprint(t), store.BoardCard{Dismissed: true}, b.now())
 }
 
-// OpenWatchedRepos shows the Watched Repos window, where repos are added.
-func (b *Board) OpenWatchedRepos() {
-	b.openRepos()
+// OpenSettings shows the Settings window, where repos are added.
+func (b *Board) OpenSettings() {
+	b.openSettings()
 }
 
 // SyncNow starts a sync pass.

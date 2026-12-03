@@ -105,13 +105,12 @@ func newID(name string, taken []string) string {
 
 // RepoRules is a repo's rules and the settings that go with them.
 type RepoRules struct {
-	Repo      string       `json:"repo"`
-	Rules     []store.Rule `json:"rules"`
-	Labels    []string     `json:"labels"`    // the repo's labels, for rule actions
-	NudgeDays int          `json:"nudgeDays"` // 0 = off
+	Repo   string       `json:"repo"`
+	Rules  []store.Rule `json:"rules"`
+	Labels []string     `json:"labels"` // the repo's labels, for rule actions
 }
 
-// Rules returns a repo's rules, its labels and its nudge timer.
+// Rules returns a repo's rules and its labels.
 func (b *Board) Rules(ctx context.Context, repo string) (RepoRules, error) {
 	rules, err := b.store.Rules(ctx, repo)
 	if err != nil {
@@ -121,11 +120,7 @@ func (b *Board) Rules(ctx context.Context, repo string) (RepoRules, error) {
 	if err != nil {
 		return RepoRules{}, err
 	}
-	days, err := b.store.NudgeDays(ctx, repo)
-	if err != nil {
-		return RepoRules{}, err
-	}
-	return RepoRules{Repo: repo, Rules: rules, Labels: labels, NudgeDays: days}, nil
+	return RepoRules{Repo: repo, Rules: rules, Labels: labels}, nil
 }
 
 // SaveRule adds a rule (ID 0) or updates one, and returns it as saved. The
@@ -170,15 +165,6 @@ func (b *Board) SaveRule(ctx context.Context, r store.Rule) (store.Rule, error) 
 // DeleteRule removes a rule. Suggestions it already made stay until the thread is read again.
 func (b *Board) DeleteRule(ctx context.Context, id int64) error {
 	return b.store.RemoveRule(ctx, id)
-}
-
-// SetNudgeDays sets how long a repo's threads wait on their author before
-// BMO suggests a nudge (and a kind close after twice as long); 0 turns it off.
-func (b *Board) SetNudgeDays(ctx context.Context, repo string, days int) error {
-	if days < 0 || days > 365 {
-		return errors.New("the nudge timer is 0 (off) to 365 days")
-	}
-	return b.store.SaveNudgeDays(ctx, repo, days)
 }
 
 func (b *Board) repoLabels(ctx context.Context, repo string) ([]string, error) {

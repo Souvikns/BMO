@@ -50,12 +50,6 @@ WHERE id = ? AND repo = ?;
 -- name: DeleteRule :exec
 DELETE FROM rules WHERE id = ?;
 
--- name: GetNudgeDays :one
-SELECT nudge_days FROM watched_repos WHERE full_name = ?;
-
--- name: SetNudgeDays :execrows
-UPDATE watched_repos SET nudge_days = ? WHERE full_name = ?;
-
 -- name: ListPeople :many
 SELECT * FROM people;
 

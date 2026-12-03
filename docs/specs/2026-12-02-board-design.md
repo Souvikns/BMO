@@ -148,9 +148,10 @@ keymap.
 ## 9. Decisions on the open questions
 
 - **Inbox list** is dropped; the board is the only view of the cards.
-- **Nudge timer** is per repo, 14 days by default (0 turns it off), set in Your rules.
-  Past it, BMO suggests a polite nudge; past twice that, a kind close (`not_planned`).
-  A PR nobody has reviewed gets another nudge instead of a close: it may have gone stale waiting on us.
+- **Stale policy** is per repo, set in Settings → Repos: a nudge after 14 days by
+  default, a kind close (`not_planned`) after 28; 0 turns either off. Threads with an
+  exempt label (`bug` by default) and PRs nobody has reviewed (they may have gone stale
+  waiting on us) get nudges but never a close.
   Both are Go templates and need approval. They appear when the thread is next read,
   which for a quiet thread is the stall re-read (every 7 days).
 - **Dismiss** hides a card until its thread changes (same fingerprint rule as a drag).

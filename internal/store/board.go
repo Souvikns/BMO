@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"regexp"
@@ -193,30 +192,6 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
-}
-
-// NudgeDays returns how long a repo's threads wait on their author before a nudge is suggested.
-func (s *Store) NudgeDays(ctx context.Context, repo string) (int, error) {
-	n, err := s.GetNudgeDays(ctx, repo)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("nudge days of %s: %w", repo, ErrNotWatched)
-	}
-	if err != nil {
-		return 0, fmt.Errorf("nudge days of %s: %w", repo, err)
-	}
-	return int(n), nil
-}
-
-// SaveNudgeDays sets a repo's nudge timer; 0 turns nudges off.
-func (s *Store) SaveNudgeDays(ctx context.Context, repo string, days int) error {
-	n, err := s.SetNudgeDays(ctx, SetNudgeDaysParams{NudgeDays: int64(days), FullName: repo})
-	if err == nil && n == 0 {
-		err = ErrNotWatched
-	}
-	if err != nil {
-		return fmt.Errorf("set nudge days of %s: %w", repo, err)
-	}
-	return nil
 }
 
 // TrackRecord is a person's merged PR count and when it was fetched.

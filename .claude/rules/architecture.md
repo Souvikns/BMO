@@ -48,7 +48,7 @@ take on a second job.
 
 ```
 frontend/src/
-  windows/       board/ (the main window: board, card sheet, Contributors), firstrun/, repos/
+  windows/       board/ (the main window: board, card sheet, Contributors), firstrun/, settings/ (one window with tabs, including the watched repos)
   components/    shared UI (shadcn/ui components live in components/ui/)
   lib/           non-UI helpers
 ```

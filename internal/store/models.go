@@ -9,6 +9,12 @@ import (
 	"time"
 )
 
+type ActionModeRow struct {
+	Repo   string
+	Action string
+	Mode   string
+}
+
 type AssessmentRow struct {
 	ID           int64
 	Repo         string
@@ -161,6 +167,11 @@ type SendRow struct {
 	UndoneAt   sql.NullTime
 }
 
+type SettingRow struct {
+	Key   string
+	Value string
+}
+
 type Thread struct {
 	Repo      string
 	Anchor    int64
@@ -175,4 +186,6 @@ type WatchedRepo struct {
 	SyncedThrough sql.NullTime
 	SyncedAt      sql.NullTime
 	NudgeDays     int64
+	CloseDays     int64
+	StaleExempt   string
 }

@@ -60,17 +60,6 @@ func (q *Queries) DeleteRule(ctx context.Context, id int64) error {
 	return err
 }
 
-const getNudgeDays = `-- name: GetNudgeDays :one
-SELECT nudge_days FROM watched_repos WHERE full_name = ?
-`
-
-func (q *Queries) GetNudgeDays(ctx context.Context, fullName string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getNudgeDays, fullName)
-	var nudge_days int64
-	err := row.Scan(&nudge_days)
-	return nudge_days, err
-}
-
 const insertRule = `-- name: InsertRule :one
 INSERT INTO rules (repo, condition, add_labels, remove_labels, comment, column_id, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -345,23 +334,6 @@ type MoveColumnsAfterParams struct {
 func (q *Queries) MoveColumnsAfter(ctx context.Context, arg MoveColumnsAfterParams) error {
 	_, err := q.db.ExecContext(ctx, moveColumnsAfter, arg.ToAfter, arg.FromAfter)
 	return err
-}
-
-const setNudgeDays = `-- name: SetNudgeDays :execrows
-UPDATE watched_repos SET nudge_days = ? WHERE full_name = ?
-`
-
-type SetNudgeDaysParams struct {
-	NudgeDays int64
-	FullName  string
-}
-
-func (q *Queries) SetNudgeDays(ctx context.Context, arg SetNudgeDaysParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setNudgeDays, arg.NudgeDays, arg.FullName)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }
 
 const updateRule = `-- name: UpdateRule :execrows

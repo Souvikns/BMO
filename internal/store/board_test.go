@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
@@ -110,19 +111,20 @@ func TestRules(t *testing.T) {
 	}
 }
 
-func TestNudgeDaysAndTrackRecords(t *testing.T) {
+func TestStalePolicyAndTrackRecords(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t, triageRepo)
-	if n, err := s.NudgeDays(ctx, triageRepo); err != nil || n != 14 {
-		t.Errorf("default nudge days = %d, %v", n, err)
+	if p, err := s.StalePolicy(ctx, triageRepo); err != nil || !reflect.DeepEqual(p, board.DefaultStale()) {
+		t.Errorf("default policy = %+v, %v", p, err)
 	}
-	if err := s.SaveNudgeDays(ctx, triageRepo, 7); err != nil {
+	want := board.Stale{NudgeDays: 7, CloseDays: 0, Exempt: []string{"bug", "security"}}
+	if err := s.SaveStalePolicy(ctx, triageRepo, want); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := s.NudgeDays(ctx, triageRepo); n != 7 {
-		t.Errorf("nudge days = %d", n)
+	if p, _ := s.StalePolicy(ctx, triageRepo); !reflect.DeepEqual(p, want) {
+		t.Errorf("policy = %+v", p)
 	}
-	if err := s.SaveNudgeDays(ctx, "not/watched", 7); !errors.Is(err, ErrNotWatched) {
+	if err := s.SaveStalePolicy(ctx, "not/watched", want); !errors.Is(err, ErrNotWatched) {
 		t.Errorf("err = %v", err)
 	}
 	if err := s.SaveTrackRecord(ctx, "lee", 7, at); err != nil {

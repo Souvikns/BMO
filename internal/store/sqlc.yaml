@@ -17,3 +17,5 @@ sql:
           rule: RuleRow
           person: PersonRow
           label_color: LabelColorRow
+          setting: SettingRow
+          action_mode: ActionModeRow

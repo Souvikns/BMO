@@ -182,18 +182,54 @@ func TestViews(t *testing.T) {
 }
 
 func TestNudge(t *testing.T) {
+	is := issue()
+	bug := issue(func(i *thread.Item) { i.Labels = []string{"Bug"} })
+	unreviewed := withPR(issue())
+	reviewed := withPR(issue(), func(p *thread.Item) { p.Reviews = []thread.Review{{Author: "souvikns", State: "COMMENTED"}} })
+	policy := DefaultStale()
 	tests := []struct {
+		name   string
+		t      thread.Thread
 		waited int
+		s      Stale
 		want   Nudge
 	}{
-		{3, Nudge{InDays: 11}},
-		{14, Nudge{Due: true}},
-		{27, Nudge{Due: true}},
-		{28, Nudge{CloseDue: true}},
+		{"early", is, 3, policy, Nudge{InDays: 11}},
+		{"nudge", is, 14, policy, Nudge{Due: true}},
+		{"still a nudge", is, 27, policy, Nudge{Due: true}},
+		{"close", is, 28, policy, Nudge{CloseDue: true}},
+		{"a bug is never closed", bug, 40, policy, Nudge{Due: true}},
+		{"an unreviewed PR is never closed", unreviewed, 40, policy, Nudge{Due: true}},
+		{"a reviewed PR is", reviewed, 40, policy, Nudge{CloseDue: true}},
+		{"closes off", is, 40, Stale{NudgeDays: 14}, Nudge{Due: true}},
+		{"nudges off, closes on", is, 30, Stale{CloseDays: 28}, Nudge{CloseDue: true}},
+		{"both off", is, 99, Stale{}, Nudge{}},
 	}
 	for _, tt := range tests {
-		if got := NudgeFor(daysAgo(tt.waited), now, 14); got != tt.want {
-			t.Errorf("waited %d days: %+v, want %+v", tt.waited, got, tt.want)
+		it := tt.t.Issue
+		if len(tt.t.PRs) > 0 {
+			it = &tt.t.PRs[0]
+		}
+		if got := NudgeFor(tt.t, it, daysAgo(tt.waited), now, tt.s); got != tt.want {
+			t.Errorf("%s: %+v, want %+v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestStaleValidate(t *testing.T) {
+	for _, tt := range []struct {
+		s  Stale
+		ok bool
+	}{
+		{DefaultStale(), true},
+		{Stale{}, true},
+		{Stale{NudgeDays: 14, CloseDays: 14}, false},
+		{Stale{NudgeDays: -1}, false},
+		{Stale{CloseDays: 400}, false},
+		{Stale{NudgeDays: 7, Exempt: []string{""}}, false},
+	} {
+		if err := tt.s.Validate(); (err == nil) != tt.ok {
+			t.Errorf("%+v: err = %v", tt.s, err)
 		}
 	}
 }

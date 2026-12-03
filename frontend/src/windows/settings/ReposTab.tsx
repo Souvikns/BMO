@@ -1,32 +1,34 @@
-import { Window } from "@wailsio/runtime";
 import { useEffect, useState } from "react";
 import { Keycap } from "@/components/Keycap";
 import { LearnRepos } from "@/components/learn/LearnRepos";
 import { RepoChooser } from "@/components/repo-picker/RepoChooser";
 import { Button } from "@/components/ui/button";
+import { StalePolicyForm } from "./StalePolicyForm";
 import { WatchedList } from "./WatchedList";
 
 type Phase =
   | { kind: "list" }
   | { kind: "add" }
   // repos: the ones to go through; undefined means every repo without confirmed labels.
-  | { kind: "labels"; repos?: string[] };
+  | { kind: "labels"; repos?: string[] }
+  | { kind: "policy"; repo: string };
 
 /**
- * Watched Repos, opened from the tray: see what BMO watches, add repos (then
- * confirm their labels), edit labels or remove a repo. Esc goes back, then closes.
+ * Settings → Repos: see what BMO watches, add repos (then confirm their
+ * labels), edit a repo's labels or stale policy, or remove it. Esc goes back
+ * to the list; on the list, the window closes it.
  */
-export function ReposWindow() {
+export function ReposTab() {
   const [phase, setPhase] = useState<Phase>({ kind: "list" });
   const toList = () => setPhase({ kind: "list" });
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || phase.kind === "list") return;
       // Esc inside a text field shouldn't throw away the user's edits.
-      if ((e.target as HTMLElement).tagName === "INPUT" && phase.kind === "labels") return;
-      if (phase.kind === "list") void Window.Close();
-      else setPhase({ kind: "list" });
+      if ((e.target as HTMLElement).tagName === "INPUT" && phase.kind !== "add") return;
+      e.preventDefault();
+      setPhase({ kind: "list" });
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -39,12 +41,12 @@ export function ReposWindow() {
   );
 
   return (
-    <main className="flex h-screen flex-col gap-6 px-6 pb-6">
-      <div className="titlebar -mx-6 -mb-6 h-9 shrink-0" />
+    <div className="flex min-h-0 flex-1 flex-col gap-6">
       {phase.kind === "list" && (
         <WatchedList
           onAdd={() => setPhase({ kind: "add" })}
           onEditLabels={(repo) => setPhase({ kind: "labels", repos: [repo] })}
+          onEditPolicy={(repo) => setPhase({ kind: "policy", repo })}
         />
       )}
       {phase.kind === "add" && (
@@ -66,6 +68,9 @@ export function ReposWindow() {
       {phase.kind === "labels" && (
         <LearnRepos repos={phase.repos} onDone={toList} footerStart={back} />
       )}
-    </main>
+      {phase.kind === "policy" && (
+        <StalePolicyForm repo={phase.repo} onDone={toList} footerStart={back} />
+      )}
+    </div>
   );
 }

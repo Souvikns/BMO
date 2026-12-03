@@ -20,9 +20,9 @@ type entry struct {
 
 // snapshot is the whole board's input, read once per load.
 type snapshot struct {
-	entries   []entry
-	cols      []board.Column
-	nudgeDays map[string]int
+	entries []entry
+	cols    []board.Column
+	stale   map[string]board.Stale // by repo
 }
 
 // snapshot reads every watched repo's open and recently closed threads, with
@@ -51,9 +51,9 @@ func (b *Board) snapshot(ctx context.Context) (snapshot, error) {
 		}
 	}
 	now := b.now()
-	snap := snapshot{cols: cols, nudgeDays: map[string]int{}}
+	snap := snapshot{cols: cols, stale: map[string]board.Stale{}}
 	for _, repo := range repos {
-		if snap.nudgeDays[repo], err = b.store.NudgeDays(ctx, repo); err != nil {
+		if snap.stale[repo], err = b.store.StalePolicy(ctx, repo); err != nil {
 			return snapshot{}, err
 		}
 		items, err := b.store.RepoItems(ctx, repo)
@@ -126,7 +126,7 @@ func (b *Board) entry(ctx context.Context, t thread.Thread, closed bool, hold st
 }
 
 // card builds the card for one entry.
-func (b *Board) card(e entry, cols []board.Column, nudgeDays int) Card {
+func (b *Board) card(e entry, cols []board.Column, stale board.Stale) Card {
 	t, f := e.f.Thread, e.f
 	lead := t.Lead()
 	place := board.Place(f, cols)
@@ -158,8 +158,8 @@ func (b *Board) card(e entry, cols []board.Column, nudgeDays int) Card {
 	}
 	if it, since := board.WaitingOnAuthor(t); it != nil && !f.Closed {
 		c.WaitingSince = stamp(since)
-		if nudgeDays > 0 {
-			n := board.NudgeFor(since, f.Now, nudgeDays).InDays
+		if stale.NudgeDays > 0 {
+			n := board.NudgeFor(t, it, since, f.Now, stale).InDays
 			c.NudgeIn = &n
 		}
 	}

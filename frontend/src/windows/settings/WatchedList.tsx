@@ -15,13 +15,15 @@ type Loaded =
 interface WatchedListProps {
   onAdd: () => void;
   onEditLabels: (fullName: string) => void;
+  onEditPolicy: (fullName: string) => void;
 }
 
 /**
  * The repos BMO watches, with each one's label status. Keyboard: a adds,
- * ↑↓ or j k move, e edits labels, ⌫ removes (then ↵ to confirm, esc to keep).
+ * ↑↓ or j k move, e edits labels, p edits the stale policy, ⌫ removes (then
+ * ↵ to confirm, esc to keep).
  */
-export function WatchedList({ onAdd, onEditLabels }: WatchedListProps) {
+export function WatchedList({ onAdd, onEditLabels, onEditPolicy }: WatchedListProps) {
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [confirming, setConfirming] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -75,6 +77,9 @@ export function WatchedList({ onAdd, onEditLabels }: WatchedListProps) {
       } else if (e.key === "e" && repo) {
         e.preventDefault();
         onEditLabels(repo);
+      } else if (e.key === "p" && repo) {
+        e.preventDefault();
+        onEditPolicy(repo);
       } else if (e.key === "Backspace" && repo) {
         e.preventDefault();
         setConfirming(repo);
@@ -177,6 +182,9 @@ export function WatchedList({ onAdd, onEditLabels }: WatchedListProps) {
                     onClick={() => onEditLabels(r.fullName)}
                   >
                     {r.learned ? "Edit labels" : "Confirm labels"} <Keycap>e</Keycap>
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => onEditPolicy(r.fullName)}>
+                    Stale policy <Keycap>p</Keycap>
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => setConfirming(r.fullName)}>
                     Remove <Keycap>⌫</Keycap>

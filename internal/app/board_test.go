@@ -71,7 +71,7 @@ func fixture(t *testing.T) (*Board, *store.Store, *[][]string) {
 	fetched := &[][]string{}
 	b := NewBoard(BoardDeps{
 		Store: st, Poller: p, Executor: executor.New(st, &executor.DryRun{}, poller.RealClock{}, func() {}, func(string) {}),
-		DryRun: true, OpenRepos: func() {}, TrackRecords: func(l []string) { *fetched = append(*fetched, l) },
+		DryRun: true, OpenSettings: func() {}, TrackRecords: func(l []string) { *fetched = append(*fetched, l) },
 		Now: func() time.Time { return now }, StallAfter: 7 * 24 * time.Hour,
 	})
 	return b, st, fetched
@@ -281,7 +281,7 @@ func TestRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	rr, err := b.Rules(ctx, repo)
-	if err != nil || len(rr.Rules) != 1 || rr.Rules[0].ID != r.ID || !slices.Equal(rr.Labels, []string{"bug", "docs"}) || rr.NudgeDays != 14 {
+	if err != nil || len(rr.Rules) != 1 || rr.Rules[0].ID != r.ID || !slices.Equal(rr.Labels, []string{"bug", "docs"}) {
 		t.Fatalf("rules = %+v, %v", rr, err)
 	}
 	for _, bad := range []store.Rule{
@@ -294,12 +294,6 @@ func TestRules(t *testing.T) {
 		if _, err := b.SaveRule(ctx, bad); err == nil {
 			t.Errorf("saved %+v", bad)
 		}
-	}
-	if err := b.SetNudgeDays(ctx, repo, 7); err != nil {
-		t.Fatal(err)
-	}
-	if err := b.SetNudgeDays(ctx, repo, -1); err == nil {
-		t.Error("a negative nudge timer was accepted")
 	}
 	if err := b.DeleteRule(ctx, r.ID); err != nil {
 		t.Fatal(err)

@@ -112,7 +112,7 @@ func (b *Board) Thread(ctx context.Context, repo string, anchor int) (Detail, er
 	if err != nil {
 		return Detail{}, err
 	}
-	nudge, err := b.store.NudgeDays(ctx, repo)
+	stale, err := b.store.StalePolicy(ctx, repo)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -125,7 +125,7 @@ func (b *Board) Thread(ctx context.Context, repo string, anchor int) (Detail, er
 		events = append(events, ev...)
 	}
 	d := Detail{
-		Card: b.card(e, cols, nudge), Issue: t.Issue, PRs: make([]PRDetail, 0, len(t.PRs)),
+		Card: b.card(e, cols, stale), Issue: t.Issue, PRs: make([]PRDetail, 0, len(t.PRs)),
 		Story: thread.Story(t, events), People: thread.People(t, events), Move: e.f.Move,
 	}
 	for _, p := range t.PRs {
