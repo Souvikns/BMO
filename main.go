@@ -47,19 +47,20 @@ func main() {
 
 	// Windows and the app are created below; these callbacks only run after app.Run starts.
 	var a *application.App
-	var inbox, firstRun, repos *application.WebviewWindow
+	var boardWin, firstRun, settings *application.WebviewWindow
 	clones := newClones(stateDir)
-	poll := poller.New(st, githubSource, poller.RealClock{}, syncEvery, func() {
-		a.Event.Emit(app.EventInboxChanged)
-	}, triageConfig(st, clones, stateDir))
+	engines, defaults := engineBuilders(stateDir), defaultSettings()
+	poll := poller.New(st, githubSource, poller.RealClock{}, time.Duration(defaults.SyncMinutes)*time.Minute, func() {
+		a.Event.Emit(app.EventBoardChanged)
+	}, triageConfig(st, clones, engines))
 	writer, sending := githubWriter()
 	exec := executor.New(st, writer, poller.RealClock{}, func() {
-		a.Event.Emit(app.EventInboxChanged)
+		a.Event.Emit(app.EventBoardChanged)
 	}, func(string) { poll.SyncNow() })
 	setup := app.NewSetup(st, func() {
 		firstRun.Hide()
-		inbox.Show()
-		inbox.Focus()
+		boardWin.Show()
+		boardWin.Focus()
 		poll.SyncNow()
 	}, func() {
 		poll.SyncNow()
@@ -73,9 +74,16 @@ func main() {
 		Description: "Your maintainer sidekick",
 		Services: []application.Service{
 			application.NewService(setup),
-			application.NewService(app.NewInbox(app.InboxDeps{
+			application.NewService(app.NewSettings(app.SettingsDeps{
+				Store: st, Defaults: defaults, DryRun: !sending, Engines: engines,
+				Key:      app.Keychain{Get: engine.AnthropicKey, Set: engine.SaveAnthropicKey, Delete: engine.DeleteAnthropicKey},
+				OnChange: func() { a.Event.Emit(app.EventBoardChanged) },
+			})),
+			application.NewService(app.NewBoard(app.BoardDeps{
 				Store: st, Poller: poll, Executor: exec, DryRun: !sending,
-				OpenRepos: func() { openRepos(repos) }, Now: time.Now, StallAfter: stallAfter,
+				OpenSettings: func() { openSettings(settings) },
+				TrackRecords: func(logins []string) { go poll.SyncTrackRecords(ctx, logins) },
+				Now:          time.Now, StallAfter: stallAfter,
 			})),
 		},
 		Assets: application.AssetOptions{
@@ -87,13 +95,13 @@ func main() {
 		},
 	})
 
-	inbox = newWindow(a, "inbox", "BMO — Inbox", "/", 1440, 900, true)
+	boardWin = newWindow(a, "board", "BMO — Board", "/", 1440, 900, true)
 	firstRun = newWindow(a, "firstrun", "Welcome to BMO", "/#/firstrun", 960, 680, len(watched) > 0)
-	repos = newWindow(a, "repos", "BMO — Watched repos", "/#/repos", 960, 680, true)
+	settings = newWindow(a, "settings", "BMO — Settings", "/#/settings", 1040, 720, true)
 
 	menu := a.NewMenu()
-	menu.Add("Open Inbox").OnClick(func(*application.Context) { showWindow(inbox) })
-	menu.Add("Watched Repos…").OnClick(func(*application.Context) { openRepos(repos) })
+	menu.Add("Open Board").OnClick(func(*application.Context) { showWindow(boardWin) })
+	menu.Add("Settings…").OnClick(func(*application.Context) { openSettings(settings) })
 	menu.AddSeparator()
 	menu.Add("Quit BMO").OnClick(func(*application.Context) { a.Quit() })
 
@@ -125,26 +133,44 @@ func animateTray(ctx context.Context, tray *application.SystemTray, poll *poller
 	trayicon.Animate(ctx, t.C, busy, func(png []byte) { tray.SetTemplateIcon(png) })
 }
 
-// syncEvery is how long BMO waits between syncs of the watched repos.
-const syncEvery = 5 * time.Minute
+// defaultSettings are the settings until the maintainer changes them in
+// Settings (docs/specs/2026-12-01-triage-design.md).
+func defaultSettings() store.Settings {
+	return store.Settings{
+		Engine:      engine.NameOpenCode,
+		SyncMinutes: 5,
+		QuickModel:  "opencode-go/deepseek-v4.1-flash",
+		DeepModel:   "opencode-go/deepseek-v4-pro",
+		// Claude: the small model for the quick pass, the mid one for deep looks.
+		ClaudeQuickModel: "claude-haiku-5-5",
+		ClaudeDeepModel:  "claude-sonnet-5-5",
+		QuickCap:         200,
+		DeepCap:          30,
+		// A deep prompt with code and diffs is about 6k tokens, and the model
+		// reasons before it answers; 90 s timed out on most real threads.
+		QuickTimeoutSec: 60,
+		DeepTimeoutSec:  240,
+	}
+}
 
-// Triage settings (docs/specs/2026-12-01-triage-design.md).
 const (
-	quickModel = "opencode-go/deepseek-v4.1-flash"
-	deepModel  = "opencode-go/deepseek-v4-pro"
 	stallAfter = 7 * 24 * time.Hour
-	// A deep prompt with code and diffs is about 6k tokens, and the model
-	// reasons before it answers; 90 s timed out on most real threads. Quick
-	// runs set their own shorter deadline.
-	triageTimeout = 4 * time.Minute
+	// engineTimeout is the engine's own ceiling per call. The poller's
+	// timeouts from Settings are shorter and apply first.
+	engineTimeout = 15 * time.Minute
 )
 
 // triageConfig wires AI triage: gather from the store and the clones, and
 // run the model through OpenCode, built once and reused.
-func triageConfig(st *store.Store, clones *clone.Repos, stateDir string) *poller.TriageConfig {
+func triageConfig(st *store.Store, clones *clone.Repos, engines map[string]func(context.Context) (proposal.Completer, error)) *poller.TriageConfig {
+	defaults := defaultSettings()
 	tc := &poller.TriageConfig{
-		CloneURL: clone.URL, Engine: openCodeOnce(stateDir),
-		QuickModel: quickModel, DeepModel: deepModel, StallAfter: stallAfter,
+		CloneURL: clone.URL, Engine: engines[defaults.Engine], Engines: engines, StallAfter: stallAfter,
+		QuickModel: defaults.QuickModel, DeepModel: defaults.DeepModel,
+		ClaudeQuickModel: defaults.ClaudeQuickModel, ClaudeDeepModel: defaults.ClaudeDeepModel,
+		QuickCap: defaults.QuickCap, DeepCap: defaults.DeepCap,
+		QuickTimeout: time.Duration(defaults.QuickTimeoutSec) * time.Second,
+		DeepTimeout:  time.Duration(defaults.DeepTimeoutSec) * time.Second,
 	}
 	// A nil *clone.Repos inside an interface isn't nil, so only set real clones.
 	var code gather.Code
@@ -155,23 +181,37 @@ func triageConfig(st *store.Store, clones *clone.Repos, stateDir string) *poller
 	return tc
 }
 
-// openCodeOnce returns an engine builder that finds and version-checks
-// OpenCode on first success, then reuses it; failures are retried next pass.
-func openCodeOnce(stateDir string) func(context.Context) (proposal.Completer, error) {
+// engineBuilders returns the backends Settings can choose, by name.
+func engineBuilders(stateDir string) map[string]func(context.Context) (proposal.Completer, error) {
+	return map[string]func(context.Context) (proposal.Completer, error){
+		engine.NameOpenCode: once(func(ctx context.Context) (proposal.Completer, error) {
+			return engine.NewOpenCode(ctx, engine.OpenCodeOptions{StateDir: stateDir, Timeout: engineTimeout})
+		}),
+		engine.NameClaude: once(func(ctx context.Context) (proposal.Completer, error) {
+			// The key is read from the Keychain at each call, so adding or
+			// changing it in Settings needs no restart.
+			return engine.NewClaude(ctx, engine.ClaudeOptions{StateDir: stateDir, Timeout: engineTimeout, APIKey: engine.AnthropicKey})
+		}),
+	}
+}
+
+// once returns an engine builder that finds and checks its backend on first
+// success, then reuses it; failures are retried next pass.
+func once(build func(context.Context) (proposal.Completer, error)) func(context.Context) (proposal.Completer, error) {
 	var mu sync.Mutex
-	var oc *engine.OpenCode
+	var c proposal.Completer
 	return func(ctx context.Context) (proposal.Completer, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		if oc != nil {
-			return oc, nil
+		if c != nil {
+			return c, nil
 		}
-		o, err := engine.NewOpenCode(ctx, engine.OpenCodeOptions{StateDir: stateDir, Timeout: triageTimeout})
+		b, err := build(ctx)
 		if err != nil {
 			return nil, err
 		}
-		oc = o
-		return oc, nil
+		c = b
+		return c, nil
 	}
 }
 
@@ -270,8 +310,8 @@ func newWindow(a *application.App, name, title, url string, w, h int, hidden boo
 	return win
 }
 
-// openRepos shows the Watched Repos window, reloaded so its list is fresh.
-func openRepos(w *application.WebviewWindow) {
+// openSettings shows the Settings window, reloaded so it starts fresh on Repos.
+func openSettings(w *application.WebviewWindow) {
 	w.Reload()
 	showWindow(w)
 }

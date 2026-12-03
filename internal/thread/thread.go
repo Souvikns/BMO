@@ -49,21 +49,22 @@ type Comment struct {
 
 // Item is an issue or PR as BMO stores it.
 type Item struct {
-	Repo              string    `json:"repo"`
-	Number            int       `json:"number"`
-	Kind              Kind      `json:"kind"`
-	Title             string    `json:"title"`
-	Body              string    `json:"body"`
-	Author            string    `json:"author"`
-	AuthorAssociation string    `json:"authorAssociation"`
-	AuthorIsBot       bool      `json:"authorIsBot"`
-	State             string    `json:"state"`
-	Labels            []string  `json:"labels"`
-	Assignees         []string  `json:"assignees"`
-	Comments          int       `json:"comments"`
-	URL               string    `json:"url"`
-	CreatedAt         time.Time `json:"createdAt"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	Repo              string            `json:"repo"`
+	Number            int               `json:"number"`
+	Kind              Kind              `json:"kind"`
+	Title             string            `json:"title"`
+	Body              string            `json:"body"`
+	Author            string            `json:"author"`
+	AuthorAssociation string            `json:"authorAssociation"`
+	AuthorIsBot       bool              `json:"authorIsBot"`
+	State             string            `json:"state"`
+	Labels            []string          `json:"labels"`
+	LabelColors       map[string]string `json:"-"` // label → hex colour without "#", when GitHub said
+	Assignees         []string          `json:"assignees"`
+	Comments          int               `json:"comments"`
+	URL               string            `json:"url"`
+	CreatedAt         time.Time         `json:"createdAt"`
+	UpdatedAt         time.Time         `json:"updatedAt"`
 
 	// The last comment or review by a person (bots excluded); nil if none.
 	LastHuman *Comment `json:"lastHuman"`
@@ -205,4 +206,39 @@ func MissingIssues(repo string, items []Item) []int {
 	}
 	slices.Sort(missing)
 	return missing
+}
+
+// ClosedSince builds repo's threads that closed since a time: a closed issue with
+// the PRs that close it, or a closed or merged PR that closes no issue here.
+// They fill the board's Done column.
+func ClosedSince(repo string, items []Item, since time.Time) []Thread {
+	issues := map[int]*Item{}
+	for i := range items {
+		if items[i].Repo == repo && items[i].Kind == Issue {
+			issues[items[i].Number] = &items[i]
+		}
+	}
+	prsOf := map[int][]Item{}
+	var threads []Thread
+	for _, it := range items {
+		if it.Repo != repo || it.Kind != PR {
+			continue
+		}
+		if n, ok := firstLocal(repo, it.Closes, issues); ok {
+			prsOf[n] = append(prsOf[n], it)
+			continue
+		}
+		if it.State != Open && !it.UpdatedAt.Before(since) {
+			threads = append(threads, Thread{Repo: repo, Anchor: it.Number, PRs: []Item{it}, Rogue: len(it.Closes) == 0, Elsewhere: it.Closes})
+		}
+	}
+	for n, is := range issues {
+		prs := prsOf[n]
+		if is.State == Open || is.UpdatedAt.Before(since) || slices.ContainsFunc(prs, func(p Item) bool { return p.State == Open }) {
+			continue
+		}
+		threads = append(threads, Thread{Repo: repo, Anchor: n, Issue: is, PRs: prs})
+	}
+	slices.SortFunc(threads, func(a, b Thread) int { return cmp.Compare(a.Anchor, b.Anchor) })
+	return threads
 }

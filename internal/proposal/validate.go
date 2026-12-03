@@ -16,6 +16,7 @@ const (
 	maxDraftRunes = 2000
 	maxSentence   = 300
 	maxSummary    = 600
+	maxNote       = 140
 )
 
 var (
@@ -64,6 +65,8 @@ func validate(a Assessment, in Input) error {
 	required("summary", a.Summary, maxSummary)
 	required("blocker", a.Blocker, maxSentence)
 	required("next_step", a.NextStep, maxSentence)
+	required("note", a.Note, maxNote)
+	errs = append(errs, validateEffort(a.Effort), validateRuleMatches(a.RuleMatches, in))
 	errs = append(errs, validateReport(a, in))
 	if in.Pass != Quick || a.Report != ReportBug {
 		errs = append(errs, validateVerdict(a.Verdict, in))
@@ -92,6 +95,46 @@ func validate(a Assessment, in Input) error {
 	}
 	if labelOps > maxLabelOps {
 		errs = append(errs, fmt.Errorf("at most %d label actions are allowed, got %d", maxLabelOps, labelOps))
+	}
+	return errors.Join(errs...)
+}
+
+func validateEffort(e *Effort) error {
+	if e == nil {
+		return errors.New("effort is required")
+	}
+	var errs []error
+	if !slices.Contains(EffortLevels, e.Level) {
+		errs = append(errs, fmt.Errorf("effort level %q is not one of %v", e.Level, EffortLevels))
+	}
+	switch n := utf8.RuneCountInString(strings.TrimSpace(e.Why)); {
+	case n == 0:
+		errs = append(errs, errors.New("effort.why is required"))
+	case n > maxSentence:
+		errs = append(errs, fmt.Errorf("effort.why is %d characters; the limit is %d", n, maxSentence))
+	}
+	return errors.Join(errs...)
+}
+
+// validateRuleMatches accepts only rules that were in the prompt, once each.
+func validateRuleMatches(ms []RuleMatch, in Input) error {
+	if ms == nil {
+		return errors.New("rule_matches is required (use [] when none match)")
+	}
+	var errs []error
+	seen := map[string]bool{}
+	for i, m := range ms {
+		switch {
+		case !slices.ContainsFunc(in.Rules, func(r Rule) bool { return r.Ref == m.Rule }):
+			errs = append(errs, fmt.Errorf("rule_matches[%d]: %q is not one of the rules listed", i, m.Rule))
+		case seen[m.Rule]:
+			errs = append(errs, fmt.Errorf("rule_matches[%d]: %q is listed more than once", i, m.Rule))
+		case strings.TrimSpace(m.Why) == "":
+			errs = append(errs, fmt.Errorf("rule_matches[%d]: why is required", i))
+		case utf8.RuneCountInString(m.Why) > maxSentence:
+			errs = append(errs, fmt.Errorf("rule_matches[%d]: why is longer than %d characters", i, maxSentence))
+		}
+		seen[m.Rule] = true
 	}
 	return errors.Join(errs...)
 }
@@ -381,6 +424,7 @@ func onlyFields(a Action, allowed ...string) error {
 		{"target", a.Target != 0}, {"op", a.Op != ""}, {"name", a.Name != ""}, {"purpose", a.Purpose != ""},
 		{"draft", a.Draft != ""}, {"reason_code", a.ReasonCode != ""}, {"duplicate_of", a.DuplicateOf != 0},
 		{"comment", a.Comment != ""}, {"reviewers", len(a.Reviewers) > 0}, {"login", a.Login != ""}, {"text", a.Text != ""},
+		{"rule", a.Rule != ""}, // only Go sets it, on actions built from a rule
 	}
 	for _, f := range set {
 		if f.set && !slices.Contains(allowed, f.name) {

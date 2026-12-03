@@ -9,6 +9,12 @@ import (
 	"time"
 )
 
+type ActionModeRow struct {
+	Repo   string
+	Action string
+	Mode   string
+}
+
 type AssessmentRow struct {
 	ID           int64
 	Repo         string
@@ -30,6 +36,25 @@ type AssessmentRow struct {
 	CodeAt       string
 	Stale        bool
 	Pass         string
+}
+
+type BoardCardRow struct {
+	Repo        string
+	Anchor      int64
+	Fingerprint string
+	ColumnID    string
+	Dismissed   bool
+	At          time.Time
+}
+
+type BoardColumnRow struct {
+	ID         string
+	Name       string
+	After      string
+	Conditions string
+	Auto       bool
+	CardLimit  int64
+	CreatedAt  time.Time
 }
 
 type Item struct {
@@ -78,6 +103,18 @@ type ItemEvent struct {
 	Ref         string
 }
 
+type LabelColorRow struct {
+	Repo  string
+	Name  string
+	Color string
+}
+
+type PersonRow struct {
+	Login     string
+	Merged    int64
+	FetchedAt time.Time
+}
+
 type PrDiff struct {
 	Repo    string
 	Number  int64
@@ -102,6 +139,17 @@ type RepoLabel struct {
 	AiMayUse bool
 }
 
+type RuleRow struct {
+	ID           int64
+	Repo         string
+	Condition    string
+	AddLabels    string
+	RemoveLabels string
+	Comment      string
+	ColumnID     string
+	CreatedAt    time.Time
+}
+
 type SendRow struct {
 	ID         int64
 	ProposalID sql.NullInt64
@@ -119,6 +167,11 @@ type SendRow struct {
 	UndoneAt   sql.NullTime
 }
 
+type SettingRow struct {
+	Key   string
+	Value string
+}
+
 type Thread struct {
 	Repo      string
 	Anchor    int64
@@ -132,4 +185,7 @@ type WatchedRepo struct {
 	LearnedAt     sql.NullTime
 	SyncedThrough sql.NullTime
 	SyncedAt      sql.NullTime
+	NudgeDays     int64
+	CloseDays     int64
+	StaleExempt   string
 }

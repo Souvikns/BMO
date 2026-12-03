@@ -37,3 +37,16 @@ func TestPRDiff(t *testing.T) {
 		t.Errorf("diff = %q, %v", diff, err)
 	}
 }
+
+func TestMergedPRs(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if q := r.URL.Query().Get("q"); r.URL.Path != "/search/issues" || q != "is:pr is:merged author:lee repo:asyncapi/cli repo:asyncapi/glee" {
+			t.Errorf("request %s?%s", r.URL.Path, r.URL.RawQuery)
+		}
+		_, _ = w.Write([]byte(`{"total_count":7,"items":[]}`))
+	})
+	n, err := c.MergedPRs(context.Background(), "lee", []string{"asyncapi/cli", "asyncapi/glee"})
+	if err != nil || n != 7 {
+		t.Errorf("merged = %d, %v", n, err)
+	}
+}

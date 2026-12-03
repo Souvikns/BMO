@@ -48,6 +48,15 @@ linters:
               desc: thread works on data it's given; it never calls GitHub
             - pkg: github.com/Souvikns/BMO/internal/store
               desc: thread works on data it's given; it never touches the database
+        board-people-and-trust-are-pure:
+          files: ["**/internal/board/**", "**/internal/people/**", "**/internal/trust/**"]
+          deny:
+            - pkg: github.com/Souvikns/BMO/internal/github
+              desc: board, people and trust work on data they're given; they never call GitHub
+            - pkg: github.com/Souvikns/BMO/internal/store
+              desc: board, people and trust work on data they're given; they never touch the database
+            - pkg: github.com/Souvikns/BMO/internal/executor
+              desc: placing a card or counting decisions never reaches GitHub
         clone-is-standalone:
           files: ["**/internal/clone/**"]
           deny:

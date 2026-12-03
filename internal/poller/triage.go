@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Souvikns/BMO/internal/board"
+	"github.com/Souvikns/BMO/internal/engine"
 	"github.com/Souvikns/BMO/internal/gather"
 	"github.com/Souvikns/BMO/internal/proposal"
 	"github.com/Souvikns/BMO/internal/store"
@@ -35,14 +37,20 @@ type TriageConfig struct {
 	CloneURL func(repo string) string
 	// Engine builds the model backend. It's called each pass until it
 	// succeeds, because OpenCode may be installed after BMO starts.
-	Engine        func(ctx context.Context) (proposal.Completer, error)
-	QuickModel    string
-	DeepModel     string
-	QuickCap      int           // quick model calls per repo per day, retries included; default 200
-	DeepCap       int           // deep model calls per repo per day, retries included; default 30
-	QuickParallel int           // quick runs at once; default 4
-	QuickTimeout  time.Duration // per quick run; default 60 s
-	StallAfter    time.Duration // default 7 days
+	Engine func(ctx context.Context) (proposal.Completer, error)
+	// Engines are the backends Settings can choose by name; the chosen one
+	// replaces Engine. Nil: always Engine.
+	Engines          map[string]func(ctx context.Context) (proposal.Completer, error)
+	QuickModel       string
+	DeepModel        string
+	ClaudeQuickModel string // the models when Settings chooses Claude
+	ClaudeDeepModel  string
+	QuickCap         int           // quick model calls per repo per day, retries included; default 200
+	DeepCap          int           // deep model calls per repo per day, retries included; default 30
+	QuickParallel    int           // quick runs at once; default 4
+	QuickTimeout     time.Duration // per quick run; default 60 s
+	DeepTimeout      time.Duration // per deep look; default 4 min
+	StallAfter       time.Duration // default 7 days
 }
 
 // Defaults for TriageConfig.
@@ -51,6 +59,7 @@ const (
 	defaultDeepCap       = 30
 	defaultQuickParallel = 4
 	defaultQuickTimeout  = time.Minute
+	defaultDeepTimeout   = 4 * time.Minute
 	defaultStallAfter    = 7 * 24 * time.Hour
 	// runsPerJob is the most model calls one assessment can make (one retry).
 	runsPerJob = 2
@@ -61,6 +70,7 @@ func (tc TriageConfig) withDefaults() TriageConfig {
 	tc.DeepCap = cmp.Or(tc.DeepCap, defaultDeepCap)
 	tc.QuickParallel = cmp.Or(tc.QuickParallel, defaultQuickParallel)
 	tc.QuickTimeout = cmp.Or(tc.QuickTimeout, defaultQuickTimeout)
+	tc.DeepTimeout = cmp.Or(tc.DeepTimeout, defaultDeepTimeout)
 	tc.StallAfter = cmp.Or(tc.StallAfter, defaultStallAfter)
 	return tc
 }
@@ -70,7 +80,8 @@ type Job struct {
 	Thread      thread.Thread
 	Fingerprint string
 	Move        thread.Move
-	Stall       bool // due only because it stalled
+	Stall       bool   // due only because it stalled
+	Hint        string // the maintainer's hint, for a re-run they asked for
 }
 
 // due lists the threads to assess: never assessed, changed since the last
@@ -124,7 +135,8 @@ func stateFor(prev thread.Who, hadPrev bool, j Job, a proposal.Assessment) strin
 // only when asked for (DeepLook). A missing engine pauses triage without
 // failing the sync.
 func (p *Poller) triageRepo(ctx context.Context, src Source, repo string) error {
-	c, err := p.triage.Engine(ctx)
+	tc := p.config(ctx)
+	c, err := tc.Engine(ctx)
 	if err != nil {
 		p.setStatus(func(s *Status) { s.TriageNote = "Triage paused: " + err.Error() })
 		return nil
@@ -139,12 +151,13 @@ func (p *Poller) triageRepo(ctx context.Context, src Source, repo string) error 
 	if err != nil {
 		return err
 	}
-	r := run{src: src, c: c, threads: threads}
-	return p.quickPass(ctx, r, repo, due(threads, marks, p.clock.Now(), p.triage.StallAfter), marks)
+	r := run{tc: tc, src: src, c: c, threads: threads}
+	return p.quickPass(ctx, r, repo, due(threads, marks, p.clock.Now(), tc.StallAfter), marks)
 }
 
 // run is what every assessment in one repo pass shares.
 type run struct {
+	tc      TriageConfig // with the maintainer's settings applied
 	src     Source
 	c       proposal.Completer
 	threads []thread.Thread
@@ -155,25 +168,29 @@ type run struct {
 func (p *Poller) assessOne(ctx context.Context, r run, pass proposal.Pass, j Job, prev thread.Who, hadPrev bool) error {
 	t := j.Thread
 	key := fmt.Sprintf("%s#%d", t.Repo, t.Anchor)
-	o := gather.Options{Model: p.triage.DeepModel, Now: p.clock.Now(), All: r.threads, Issues: r.src, NoCode: r.noCode}
+	tc := r.tc
+	o := gather.Options{Model: tc.DeepModel, Now: p.clock.Now(), All: r.threads, Issues: r.src, NoCode: r.noCode}
+	timeout := tc.DeepTimeout
 	if pass == proposal.Quick {
 		// The quick pass sees only the thread: no clone, no diffs, no GitHub search.
-		o.Model, o.Issues, o.NoCode = p.triage.QuickModel, nil, "quick pass"
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, p.triage.QuickTimeout)
-		defer cancel()
+		o.Model, o.Issues, o.NoCode = tc.QuickModel, nil, "quick pass"
+		timeout = tc.QuickTimeout
 	} else {
 		p.saveDiffs(ctx, r.src, t)
 	}
-	in, notes, err := p.triage.Gather.Thread(ctx, t, o)
+	// The timeout bounds the gather and the model call only: saving must
+	// still work after a run times out, so the failure is recorded.
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	in, notes, err := tc.Gather.Thread(runCtx, t, o)
 	if err != nil {
 		return fmt.Errorf("gather %s: %w", key, err)
 	}
-	in.Pass = pass
+	in.Pass, in.Hint = pass, j.Hint
 	if pass == proposal.Quick {
 		notes = gather.Notes{}
 	}
-	res, err := proposal.Assess(ctx, r.c, in)
+	res, err := proposal.Assess(runCtx, r.c, in)
 	a := store.Assessment{
 		Pass: pass, Repo: t.Repo, Anchor: t.Anchor, Fingerprint: j.Fingerprint, CreatedAt: p.clock.Now(),
 		Model: res.Model, Attempts: max(res.Attempts, 1), Move: j.Move, Prompt: res.Prompt,
@@ -189,6 +206,11 @@ func (p *Poller) assessOne(ctx context.Context, r run, pass proposal.Pass, j Job
 	state := ""
 	switch {
 	case err == nil:
+		// Go adds what the maintainer's rules and nudge timer suggest; the
+		// model only said which rules matched.
+		res.Assessment.Actions = append(res.Assessment.Actions, proposal.RuleActions(in, res.Assessment)...)
+		res.Assessment.Actions = append(res.Assessment.Actions, p.nudges(ctx, t, res.Assessment.Actions)...)
+		res.Assessment.Actions = p.withoutOff(ctx, t.Repo, res.Assessment.Actions)
 		a.Outcome, a.Result = store.OutcomeOK, res.Assessment
 		state = stateFor(prev, hadPrev, j, res.Assessment)
 	case errors.Is(err, proposal.ErrToolUse):
@@ -206,6 +228,33 @@ func (p *Poller) assessOne(ctx context.Context, r run, pass proposal.Pass, j Job
 	slog.Info("assessed", "thread", key, "pass", pass, "outcome", a.Outcome, "attempts", a.Attempts,
 		"took", took.Round(time.Second), "inputTokens", a.InputTokens, "promptChars", len(res.Prompt), "rejected", res.Rejected)
 	p.onChange()
+	return nil
+}
+
+// nudges suggests a polite nudge once a thread has waited on its author past
+// the repo's nudge timer, and a kind close after twice as long, unless the
+// model already proposed one. Both still need approval.
+func (p *Poller) nudges(ctx context.Context, t thread.Thread, have []proposal.Action) []proposal.Action {
+	it, since := board.WaitingOnAuthor(t)
+	if it == nil {
+		return nil
+	}
+	policy, err := p.store.StalePolicy(ctx, t.Repo)
+	if err != nil {
+		slog.Warn("nudge timer", "repo", t.Repo, "err", err)
+		return nil
+	}
+	if slices.ContainsFunc(have, func(a proposal.Action) bool {
+		return a.Target == it.Number && (a.Kind == proposal.ActClose || a.Kind == proposal.ActComment && a.Purpose == "nudge")
+	}) {
+		return nil
+	}
+	switch n := board.NudgeFor(t, it, since, p.clock.Now(), policy); {
+	case n.CloseDue:
+		return []proposal.Action{proposal.KindClose(it.Number, it.Author)}
+	case n.Due:
+		return []proposal.Action{proposal.Nudge(it.Number, it.Author)}
+	}
 	return nil
 }
 
@@ -232,4 +281,42 @@ func (p *Poller) saveDiffs(ctx context.Context, src Source, t thread.Thread) {
 func startOfDay(t time.Time) time.Time {
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
+}
+
+// withoutOff drops the kinds of action the maintainer turned off for the
+// repo in Settings. Their own rules still apply, and private notes always stay.
+func (p *Poller) withoutOff(ctx context.Context, repo string, actions []proposal.Action) []proposal.Action {
+	modes, err := p.store.ActionModes(ctx, repo)
+	if err != nil {
+		slog.Warn("action modes", "repo", repo, "err", err)
+		return actions
+	}
+	return slices.DeleteFunc(actions, func(a proposal.Action) bool {
+		return a.Rule == "" && modes[string(a.Kind)] == store.ModeOff
+	})
+}
+
+// config is the triage config with the maintainer's saved settings applied.
+func (p *Poller) config(ctx context.Context) TriageConfig {
+	tc := *p.triage
+	s, err := p.store.Settings(ctx)
+	if err != nil {
+		slog.Warn("settings", "err", err)
+		return tc
+	}
+	if e := tc.Engines[s.Engine]; e != nil {
+		tc.Engine = e
+	}
+	if s.Engine == engine.NameClaude {
+		tc.QuickModel = cmp.Or(s.ClaudeQuickModel, tc.ClaudeQuickModel)
+		tc.DeepModel = cmp.Or(s.ClaudeDeepModel, tc.ClaudeDeepModel)
+	} else {
+		tc.QuickModel = cmp.Or(s.QuickModel, tc.QuickModel)
+		tc.DeepModel = cmp.Or(s.DeepModel, tc.DeepModel)
+	}
+	tc.QuickCap = cmp.Or(s.QuickCap, tc.QuickCap)
+	tc.DeepCap = cmp.Or(s.DeepCap, tc.DeepCap)
+	tc.QuickTimeout = cmp.Or(time.Duration(s.QuickTimeoutSec)*time.Second, tc.QuickTimeout)
+	tc.DeepTimeout = cmp.Or(time.Duration(s.DeepTimeoutSec)*time.Second, tc.DeepTimeout)
+	return tc
 }

@@ -8,6 +8,7 @@ import { decisionLabel, inFlight, secondsLeft, sendLabel } from "./sends";
 
 const send = (state: string): SendView => ({
   id: 1,
+  proposalId: 1,
   action: { kind: ActionKind.ActLabel, reason: "r" },
   state,
   sendAt: "2026-12-02T09:00:10Z",

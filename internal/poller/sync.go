@@ -26,6 +26,8 @@ type Source interface {
 	OpenPRDetails(ctx context.Context, owner, repo string) ([]github.PRDetails, error)
 	PRDiff(ctx context.Context, owner, repo string, number int) (string, error)
 	SearchIssues(ctx context.Context, owner, repo string, words []string) ([]thread.Item, error)
+	MergedPRs(ctx context.Context, login string, repos []string) (int, error)
+	ListLabels(ctx context.Context, owner, repo string) ([]github.Label, error)
 }
 
 // timelineWorkers caps parallel timeline fetches, to stay clear of GitHub's
@@ -89,6 +91,7 @@ func Sync(ctx context.Context, src Source, st *store.Store, repo string, now tim
 	if err != nil {
 		return Result{}, err
 	}
+	saveLabelColors(ctx, src, st, repo, items)
 	if missing := thread.MissingIssues(repo, items); len(missing) > 0 {
 		if err := fetchMissing(ctx, src, st, owner, name, missing); err != nil {
 			return Result{}, err
@@ -110,6 +113,40 @@ func Sync(ctx context.Context, src Source, st *store.Store, repo string, now tim
 		return Result{}, err
 	}
 	return Result{Changed: len(changed), Threads: len(threads)}, nil
+}
+
+// saveLabelColors fetches the repo's labels once when an item carries a label
+// whose colour BMO doesn't know, such as items synced before colours were
+// kept. The board only looks worse without colours, so a failure is logged.
+func saveLabelColors(ctx context.Context, src Source, st *store.Store, repo string, items []thread.Item) {
+	known, err := st.LabelColors(ctx)
+	if err != nil {
+		slog.Warn("label colours", "repo", repo, "err", err)
+		return
+	}
+	missing := false
+	for _, it := range items {
+		for _, l := range it.Labels {
+			if known[repo][l] == "" {
+				missing = true
+			}
+		}
+	}
+	if !missing {
+		return
+	}
+	owner, name, _ := strings.Cut(repo, "/")
+	labels, err := src.ListLabels(ctx, owner, name)
+	if err == nil {
+		colors := make(map[string]string, len(labels))
+		for _, l := range labels {
+			colors[l.Name] = l.Color
+		}
+		err = st.SaveLabelColors(ctx, repo, colors)
+	}
+	if err != nil {
+		slog.Warn("label colours", "repo", repo, "err", err)
+	}
 }
 
 func saveTimelines(ctx context.Context, src Source, st *store.Store, owner, name string, numbers []int, progress Progress) error {

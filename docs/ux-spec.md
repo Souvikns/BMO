@@ -515,6 +515,22 @@ Same layout as 6.4. The Issue tab is hidden; the Story adds three boxes.
 The "Link duplicates" row is a placeholder that shows how the lock works. Under the hard rules,
 only **labels** can ever reach Auto in v1.
 
+**As built (v1):** Settings replaces the Watched Repos window and opens from the tray.
+- **Repos:** add or remove repos, edit labels, and each repo's stale policy (nudge days,
+  close days, exempt labels). Watch triggers, saved replies and tone wait until the
+  pipeline uses them.
+- **Rules:** per repo, Off or Suggest for labels, comments, closes, assign and review
+  requests, with the decisions so far. Off drops that kind from BMO's suggestions; the
+  maintainer's own rules still apply. Auto shows as locked or eligible; turning it on
+  for labels comes later (`internal/trust` already computes eligibility).
+- **Model:** quick and deep model, daily caps, timeouts, and a Test button that sends
+  one tiny call with no issue text, through the chosen engine.
+- **Engine:** OpenCode or Claude Code, whichever is installed, with "Use for triage".
+  Claude Code runs with an Anthropic API key kept in the Keychain, never the Claude
+  subscription login. **Account** shows the same `gh` check as First Run. **App:** the sync interval, and whether sending is on or a dry run. The
+  send buffer stays at 10 seconds (CLAUDE.md rule 6).
+- Settings are read at each pass and model call, so changes apply without a restart.
+
 ### 6.9 Command palette (`⌘K`)
 
 A fuzzy search over threads, views, repos and commands ("pause asyncapi/glee", "re-learn repo",

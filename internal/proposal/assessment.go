@@ -32,7 +32,20 @@ type Input struct {
 	AllowedLabels []Label     // the only labels the model may add
 	People        []string    // logins in the thread
 	Maintainers   []string
+	Rules         []Rule // the maintainer's own rules for this repo
+	Hint          string // the maintainer's hint for this run, from "Re-run with a hint"
 	Model         string
+}
+
+// Rule is one of the maintainer's rules: a plain-language condition the model
+// checks, and what Go suggests when it matches. Only Ref and Condition are
+// shown to the model.
+type Rule struct {
+	Ref          string // "R" + the rule's id, stable across edits
+	Condition    string
+	AddLabels    []string
+	RemoveLabels []string
+	Comment      string // a comment template, posted as written
 }
 
 // Item is an issue or PR as the model sees it.
@@ -144,12 +157,43 @@ const (
 
 // Assessment is the model's validated reply for one thread.
 type Assessment struct {
-	Report   Report   `json:"report,omitempty"` // required in a quick pass
-	Summary  string   `json:"summary"`
-	Verdict  *Verdict `json:"verdict"` // nil for a PR with no issue
-	Blocker  string   `json:"blocker"`
-	NextStep string   `json:"next_step"`
-	Actions  []Action `json:"actions"`
+	Report        Report      `json:"report,omitempty"` // required in a quick pass
+	Summary       string      `json:"summary"`
+	Verdict       *Verdict    `json:"verdict"` // nil for a PR with no issue
+	Blocker       string      `json:"blocker"`
+	NextStep      string      `json:"next_step"`
+	Note          string      `json:"note"`           // one line for the board card
+	Effort        *Effort     `json:"effort"`         // the maintainer's time to merge or close it
+	NeedsDecision bool        `json:"needs_decision"` // a feature or idea that needs a yes/no or a design
+	RuleMatches   []RuleMatch `json:"rule_matches"`   // which of the maintainer's rules matched
+	Actions       []Action    `json:"actions"`
+}
+
+// EffortLevel is how much of the maintainer's time a thread takes to get
+// merged or closed.
+type EffortLevel string
+
+// The effort levels, smallest first.
+const (
+	Effort2m  EffortLevel = "2m"
+	Effort15m EffortLevel = "15m"
+	Effort1h  EffortLevel = "1h"
+	EffortBig EffortLevel = "big"
+)
+
+// EffortLevels lists the levels, smallest first.
+var EffortLevels = []EffortLevel{Effort2m, Effort15m, Effort1h, EffortBig}
+
+// Effort is the model's estimate of the maintainer's effort, with why.
+type Effort struct {
+	Level EffortLevel `json:"level"`
+	Why   string      `json:"why"`
+}
+
+// RuleMatch says one of the maintainer's rules matched, and why.
+type RuleMatch struct {
+	Rule string `json:"rule"` // a Rule.Ref from the prompt
+	Why  string `json:"why"`
 }
 
 // Verdict is the model's judgment of the issue, with evidence.
@@ -181,7 +225,11 @@ type Action struct {
 	Login       string     `json:"login,omitempty"`        // assign
 	Text        string     `json:"text,omitempty"`         // note: private
 	Reason      string     `json:"reason"`
+	Rule        string     `json:"rule,omitempty"` // set by Go on actions built from a rule; never by the model
 }
+
+// PurposeRule marks a comment written by the maintainer in a rule's template.
+const PurposeRule = "rule"
 
 // minConfidence is the confidence below which a thread goes to Needs you.
 const minConfidence = 0.6

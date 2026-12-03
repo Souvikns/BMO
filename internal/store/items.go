@@ -63,7 +63,7 @@ func (s *Store) SaveItem(ctx context.Context, it thread.Item) error {
 	if err != nil {
 		return fmt.Errorf("save %s#%d: %w", it.Repo, it.Number, err)
 	}
-	return nil
+	return s.SaveLabelColors(ctx, it.Repo, it.LabelColors)
 }
 
 // SavePRDetails stores a PR's size, CI, files and closing references.
