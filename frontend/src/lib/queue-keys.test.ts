@@ -8,42 +8,42 @@ const press = (key: string, over: Partial<KeyPress> = {}): KeyPress => ({
   typing: false,
   ...over,
 });
-const list: QueueMode = { focus: false, expanded: false, search: "", help: false };
-const open: QueueMode = { ...list, expanded: true };
-const focus: QueueMode = { ...list, focus: true };
+const idle: QueueMode = { search: "", help: false, writing: false };
 
 describe("queueKey", () => {
   it.each([
-    ["j in the list", press("j"), list, { kind: "move", delta: 1 }],
-    ["k in focus", press("k"), focus, { kind: "move", delta: -1 }],
-    ["down arrow", press("ArrowDown"), list, { kind: "move", delta: 1 }],
-    ["space toggles a row", press(" "), list, { kind: "toggle" }],
-    ["space does nothing in focus", press(" "), focus, null],
-    ["enter goes to focus", press("Enter"), list, { kind: "focus" }],
-    ["enter in focus does nothing", press("Enter"), focus, null],
-    ["esc leaves focus", press("Escape"), focus, { kind: "back" }],
-    ["esc closes an open row", press("Escape"), open, { kind: "collapse" }],
-    ["esc clears the search", press("Escape"), { ...list, search: "x" }, { kind: "clearSearch" }],
-    ["esc with nothing to do", press("Escape"), list, null],
-    ["esc closes the key overlay", press("Escape"), { ...list, help: true }, { kind: "back" }],
+    ["j moves down", press("j"), idle, { kind: "move", delta: 1 }],
+    ["k moves up", press("k"), idle, { kind: "move", delta: -1 }],
+    ["down arrow", press("ArrowDown"), idle, { kind: "move", delta: 1 }],
+    ["space passes", press(" "), idle, null],
+    ["enter passes", press("Enter"), idle, null],
+    ["esc clears the search", press("Escape"), { ...idle, search: "x" }, { kind: "clearSearch" }],
+    ["esc with nothing to do", press("Escape"), idle, null],
+    ["esc closes the key overlay", press("Escape"), { ...idle, help: true }, { kind: "back" }],
     [
-      "esc while typing still leaves focus",
+      "esc while writing cancels it",
       press("Escape", { typing: true }),
-      focus,
+      { ...idle, writing: true },
       { kind: "back" },
     ],
-    ["a approves", press("a"), open, { kind: "approve" }],
-    ["typing a is text", press("a", { typing: true }), open, null],
-    ["⌘R is the window's", press("r", { meta: true }), list, null],
-    ["⌘A is the browser's", press("a", { meta: true }), open, null],
-    ["shift-A isn't approve", press("A"), open, null],
-    ["3 ticks the third suggestion", press("3"), open, { kind: "tick", n: 3 }],
-    ["digits need the suggestions on screen", press("3"), list, null],
-    ["0 isn't a suggestion", press("0"), focus, null],
-    ["u undoes", press("u"), list, { kind: "undo" }],
-    ["/ searches", press("/"), list, { kind: "search" }],
-    ["? shows the keys", press("?"), focus, { kind: "help" }],
-    ["unknown keys pass", press("x"), list, null],
+    [
+      "esc cancels writing before clearing the search",
+      press("Escape"),
+      { ...idle, writing: true, search: "x" },
+      { kind: "back" },
+    ],
+    ["a approves", press("a"), idle, { kind: "approve" }],
+    ["typing a is text", press("a", { typing: true }), idle, null],
+    ["⌘R is the window's", press("r", { meta: true }), idle, null],
+    ["⌘A is the browser's", press("a", { meta: true }), idle, null],
+    ["shift-A isn't approve", press("A"), idle, null],
+    ["3 ticks the third suggestion", press("3"), idle, { kind: "tick", n: 3 }],
+    ["0 isn't a suggestion", press("0"), idle, null],
+    ["typing a digit is text", press("3", { typing: true }), idle, null],
+    ["u undoes", press("u"), idle, { kind: "undo" }],
+    ["/ searches", press("/"), idle, { kind: "search" }],
+    ["? shows the keys", press("?"), idle, { kind: "help" }],
+    ["unknown keys pass", press("x"), idle, null],
   ])("%s", (_, k, m, want) => {
     expect(queueKey(k, m)).toEqual(want);
   });

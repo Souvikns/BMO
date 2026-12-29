@@ -7,7 +7,6 @@ import {
   dismiss,
   moveCursor,
   openSuggestions,
-  select,
   shownQueue,
   skip,
   undoLast,
@@ -24,10 +23,10 @@ export function useQueueKeys(): void {
         t instanceof HTMLInputElement ||
         t instanceof HTMLTextAreaElement ||
         t instanceof HTMLSelectElement;
-      const { focus, expanded, search, help } = useUI.getState();
+      const { search, help, hinting, editing } = useUI.getState();
       const action = queueKey(
         { key: e.key, meta: e.metaKey || e.ctrlKey, alt: e.altKey, typing },
-        { focus, expanded, search, help },
+        { search, help, writing: hinting || editing !== null },
       );
       if (!action) return;
       e.preventDefault();
@@ -50,22 +49,9 @@ function run(a: QueueAction): void {
     case "move":
       moveCursor(a.delta);
       return;
-    case "toggle":
-      if (!ui.open) select(shownQueue()[0] ?? null, true);
-      else useUI.setState({ expanded: !ui.expanded });
-      return;
-    case "focus":
-      if (!ui.open) select(shownQueue()[0] ?? null);
-      useUI.setState({ focus: true, expanded: false, help: false });
-      return;
     case "back":
       if (ui.help) useUI.setState({ help: false });
-      else if (ui.hinting || ui.editing !== null) useUI.setState({ hinting: false, editing: null });
-      else if (ui.focus) useUI.setState({ focus: false, expanded: true });
-      return;
-    case "collapse":
-      if (ui.hinting || ui.editing !== null) useUI.setState({ hinting: false, editing: null });
-      else useUI.setState({ expanded: false });
+      else useUI.setState({ hinting: false, editing: null });
       return;
     case "clearSearch":
       useUI.setState({ search: "" });
@@ -83,8 +69,7 @@ function run(a: QueueAction): void {
         (s) => s.decision === "pending" && editableText(s.edited ?? s.action),
       );
       const text = p && editableText(p.edited ?? p.action);
-      if (p && text)
-        useUI.setState({ editing: p.id, draft: text.value, expanded: !ui.focus || ui.expanded });
+      if (p && text) useUI.setState({ editing: p.id, draft: text.value, tab: "triage" });
       else useUI.setState({ notice: "No reply to edit here." });
       return;
     }
@@ -102,7 +87,7 @@ function run(a: QueueAction): void {
       return;
     }
     case "hint":
-      if (ui.open) useUI.setState({ hinting: true, expanded: !ui.focus || ui.expanded });
+      if (ui.open) useUI.setState({ hinting: true });
       return;
     case "undo":
       void undoLast();

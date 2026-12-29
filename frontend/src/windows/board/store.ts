@@ -29,8 +29,7 @@ interface UIState {
   page: "queue" | "board" | "contributors";
   filter: BoardFilter; // the queue shares its repo filter
   search: string; // the queue's search box
-  expanded: boolean; // the queue's selected row is open in place
-  focus: boolean; // the queue is in focus mode: rail on the left, item on the right
+  seen: Record<string, boolean>; // queue rows opened this session, by "repo#n"
   cursor: number; // the selected row's position in the queue, to land on when it leaves
   hinting: boolean; // the hint box for a deep look is open
   help: boolean; // the queue's key overlay is open
@@ -50,8 +49,7 @@ interface UIState {
 export const useUI = create<UIState>(() => ({
   page: "queue",
   search: "",
-  expanded: false,
-  focus: false,
+  seen: {},
   cursor: 0,
   hinting: false,
   help: false,
@@ -164,7 +162,7 @@ async function loadDetail(): Promise<void> {
 
 /** Switches between the queue, the board and Contributors. */
 export function showPage(page: UIState["page"]): void {
-  useUI.setState({ page, open: null, expanded: false, focus: false });
+  useUI.setState({ page, open: null });
   useData.setState({ detail: null });
   void refresh();
 }
@@ -175,17 +173,19 @@ export function shownQueue(): QueueItem[] {
   return filterQueue(useData.getState().queue, filter.repo, search);
 }
 
-// After a reload, keeps the cursor on its row, or on the row that took its
-// place when it left the queue (approved, dismissed, moved on).
-function followCursor(): void {
+/**
+ * Keeps the queue's cursor on its row, or on the row that took its place
+ * when it left the queue (approved, dismissed, moved on, filtered out).
+ * With nothing selected it opens the first row, so the pane is never empty.
+ */
+export function followCursor(): void {
   const { open, cursor } = useUI.getState();
-  if (!open) return;
   const next = keepCursor(shownQueue(), open, cursor);
-  if (!same(next, open)) select(next, useUI.getState().expanded);
+  if ((next || open) && !same(next, open)) select(next);
 }
 
 /** Selects a queue row (null clears it) and loads its thread. */
-export function select(item: CardKey | null, expanded = false): void {
+export function select(item: CardKey | null): void {
   const shown = shownQueue();
   const cursor = item
     ? Math.max(
@@ -198,7 +198,7 @@ export function select(item: CardKey | null, expanded = false): void {
   useUI.setState({
     open: key,
     cursor,
-    expanded: !!key && expanded,
+    ...(key ? { seen: { ...useUI.getState().seen, [`${key.repo}#${key.anchor}`]: true } } : {}),
     ...(changed
       ? { tab: "triage" as Tab, unticked: {}, editing: null, notice: "", hinting: false }
       : {}),
@@ -209,18 +209,17 @@ export function select(item: CardKey | null, expanded = false): void {
   }
 }
 
-/** Moves the queue's cursor by delta rows, keeping the row open if it was. */
+/** Moves the queue's cursor by delta rows. */
 export function moveCursor(delta: number): void {
-  const { open, expanded } = useUI.getState();
-  select(step(shownQueue(), open, delta), expanded);
+  select(step(shownQueue(), useUI.getState().open, delta));
 }
 
 /** Moves on to the next row without deciding anything; the item stays. */
 export function skip(): void {
-  const { open, expanded } = useUI.getState();
+  const { open } = useUI.getState();
   const shown = shownQueue();
   const at = shown.findIndex((i) => same(i, open));
-  if (at < shown.length - 1) select(shown[at + 1] ?? null, expanded);
+  if (at < shown.length - 1) select(shown[at + 1] ?? null);
   else useUI.setState({ notice: "That was the last one." });
 }
 

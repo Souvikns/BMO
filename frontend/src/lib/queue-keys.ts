@@ -4,10 +4,7 @@ export type QueueAction =
   | { kind: "tick"; n: number }
   | {
       kind:
-        | "toggle"
-        | "focus"
         | "back"
-        | "collapse"
         | "clearSearch"
         | "approve"
         | "edit"
@@ -30,10 +27,9 @@ export interface KeyPress {
 
 /** Where the queue is. */
 export interface QueueMode {
-  focus: boolean;
-  expanded: boolean;
   search: string;
   help: boolean; // the key overlay is open
+  writing: boolean; // a reply is being edited or a hint typed
 }
 
 const letters: Record<string, QueueAction> = {
@@ -56,25 +52,20 @@ const letters: Record<string, QueueAction> = {
 export function queueKey(k: KeyPress, m: QueueMode): QueueAction | null {
   if (k.meta || k.alt) return null;
   if (k.key === "Escape") {
-    if (m.focus || m.help) return { kind: "back" };
-    if (m.expanded) return { kind: "collapse" };
+    if (m.help || m.writing) return { kind: "back" };
     if (m.search) return { kind: "clearSearch" };
     return null;
   }
   // Typing a reply, a hint or a search: every other key is text.
   if (k.typing) return null;
-  if (k.key === "Enter") return m.focus ? null : { kind: "focus" };
-  if (k.key === " ") return m.focus ? null : { kind: "toggle" };
-  if (/^[1-9]$/.test(k.key))
-    return m.focus || m.expanded ? { kind: "tick", n: Number(k.key) } : null;
+  if (/^[1-9]$/.test(k.key)) return { kind: "tick", n: Number(k.key) };
   return letters[k.key] ?? null;
 }
 
 /** The keys, for the ? overlay. */
 export const KEY_HELP: [string, string][] = [
   ["J / K, ↓ / ↑", "Next / previous"],
-  ["Space", "Open or close the row"],
-  ["⏎ / Esc", "Focus mode / back"],
+  ["Esc", "Close · cancel · clear the search"],
   ["1–9", "Tick or untick a suggestion"],
   ["A", "Approve the ticked suggestions"],
   ["E", "Edit the reply (⌘⏎ saves and approves)"],

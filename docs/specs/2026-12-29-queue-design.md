@@ -20,13 +20,15 @@ keyboard.
   are in it too, in their own group.
 - **Groups**, in this order: **2 min · 15 min · 1 h · Big · Not read yet**. A thread
   BMO has read but gave no effort goes in Big. Oldest first within a group.
-- **Rows** are one line: short `repo#number`, title, effort. A repo filter and a
-  search box sit at the top.
-- **List mode:** `Space` or a click expands a row in place: BMO's note, the
-  suggestions with checkboxes (labels, reply text, close), Approve · Edit · Skip.
-- **Focus mode** (`⏎`): the list becomes a ~320 px left rail; the selected item fills
-  the right pane with the card sheet's tabs (Triage, Story, Issue, Changes, People).
-  The header counts "12 of 87 · 31 quick wins left". `Esc` goes back.
+- **Layout** is a mail-style split, always: the list in a 340 px left column, the
+  selected thread filling the right. The first row opens when the queue loads, and
+  the right pane follows the cursor. A repo filter and a search box sit at the top.
+- **Rows** are two lines: the title (bold until you've opened it this session), then
+  `cli#1852 · 15m · 3d` (short ref, effort, age).
+- **The right pane** shows the thread's header and the card sheet's tabs (Triage,
+  Story, Issue, Changes, People), with Approve · Skip · Dismiss · Open on GitHub
+  pinned in a bar at the bottom. The left column's header counts
+  "12 of 87 · 31 quick wins left".
 - Empty queue: "All caught up", with a link to the Board.
 
 ## 3. Keyboard (the Queue only; the Board stays mouse first)
@@ -34,8 +36,7 @@ keyboard.
 | Key | Does |
 | --- | --- |
 | `J` / `K`, `↓` / `↑` | next / previous |
-| `Space` | expand or collapse the row (list) |
-| `⏎` / `Esc` | enter focus / back to the list, or clear the search |
+| `Esc` | close the keys, cancel an edit or hint, or clear the search |
 | `1`–`9` | tick or untick that suggestion |
 | `A` | approve the ticked suggestions |
 | `E` | edit the reply text; `⌘⏎` saves and approves |
@@ -68,11 +69,13 @@ Keys don't fire while typing in a field, except `Esc` and `⌘⏎`.
   oldest first. Table-driven tests.
 - `app.Board.Queue(ctx)`: from the existing `snapshot()` and `card()`; returns the
   rows in order with their group.
-- The expanded row and the focus pane reuse `Thread`, `Decide`, `UndoSend`, `Dismiss`
+- The right pane reuses `Thread`, `Decide`, `UndoSend`, `Dismiss`
   and `DeepLook`. No new GitHub paths, no executor changes.
-- Frontend in `windows/board/`: `QueueView.tsx`, `QueueRow.tsx`, `FocusView.tsx`; the
+- Frontend in `windows/board/`: `QueueView.tsx`, `QueueRail.tsx`, `QueuePane.tsx`; the
   sheet's tabs are shared, not copied. The keymap is a pure `lib/queue-keys.ts`
   (key + state → action) with a Vitest table. `UIState.page` gains `"queue"`, the new
-  default, plus the cursor, the expanded row and focus.
+  default, plus the cursor.
 
-Order: (1) Go queue, test-first; (2) list with inline expand; (3) focus mode and keys.
+Order: (1) Go queue, test-first; (2) the split view and keys. (A first build had a
+one-line list with rows that opened in place and a separate focus mode; the split
+replaced both.)
