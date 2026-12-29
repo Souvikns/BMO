@@ -1,0 +1,78 @@
+# Queue: a quick-wins list for clearing the backlog
+
+Status: approved 2026-12-29, being built on branch `queue`. Sits beside the board
+(docs/specs/2026-12-02-board-design.md), which stays as a second view.
+
+## 1. Why
+
+The board doesn't scan well: eight columns don't fit, so you scroll sideways; cards
+carry too many lines; and "whose move" columns aren't how the maintainer decides
+what to do next. The job is clearing a big backlog, **quick wins first**, from the
+keyboard.
+
+## 2. The window
+
+- The main window has two tabs: **Queue** (default) and **Board**; Contributors stays
+  in the header. The Board and its card sheet are unchanged.
+- **The queue** holds every open, undismissed thread where it's your move: the board
+  would place it in Needs your OK, Needs a decision or Needs review, or it has
+  suggestions waiting for approval. Threads BMO hasn't read yet (the Inbox column)
+  are in it too, in their own group.
+- **Groups**, in this order: **2 min · 15 min · 1 h · Big · Not read yet**. A thread
+  BMO has read but gave no effort goes in Big. Oldest first within a group.
+- **Rows** are one line: short `repo#number`, title, effort. A repo filter and a
+  search box sit at the top.
+- **List mode:** `Space` or a click expands a row in place: BMO's note, the
+  suggestions with checkboxes (labels, reply text, close), Approve · Edit · Skip.
+- **Focus mode** (`⏎`): the list becomes a ~320 px left rail; the selected item fills
+  the right pane with the card sheet's tabs (Triage, Story, Issue, Changes, People).
+  The header counts "12 of 87 · 31 quick wins left". `Esc` goes back.
+- Empty queue: "All caught up", with a link to the Board.
+
+## 3. Keyboard (the Queue only; the Board stays mouse first)
+
+| Key | Does |
+| --- | --- |
+| `J` / `K`, `↓` / `↑` | next / previous |
+| `Space` | expand or collapse the row (list) |
+| `⏎` / `Esc` | enter focus / back to the list, or clear the search |
+| `1`–`9` | tick or untick that suggestion |
+| `A` | approve the ticked suggestions |
+| `E` | edit the reply text; `⌘⏎` saves and approves |
+| `S` | skip: move on, the item stays |
+| `D` | dismiss until the thread changes |
+| `O` | open on GitHub |
+| `H` | deep look with a hint |
+| `U` | undo the last approval while it's in the send buffer |
+| `/` · `⌘R` · `?` | search · sync · show keys |
+
+Keys don't fire while typing in a field, except `Esc` and `⌘⏎`.
+
+## 4. Approving
+
+- Approve goes through the existing `Decide` and the executor: the 10 s send buffer,
+  audit log and undo. The cursor moves to the next item at once; the approved row
+  stays greyed with "Sending… · U undo" until its thread leaves the queue.
+- `A` with nothing ticked does nothing and says "Nothing ticked: S skips, D dismisses".
+- A stale thread (changed since BMO read it) shows "Changed, re-reading" and Approve is
+  off until the new read lands (CLAUDE.md rule 7). No hard rule changes: every action
+  still needs approval.
+- When the item under the cursor leaves the queue, the cursor moves to the next row,
+  not to the top.
+
+## 5. Build
+
+- `board.NeedsYou(column)` (pure): the one definition of "your move" columns, shared
+  with the tray popover's count.
+- `board.QueueGroup` and `board.SortQueue` (pure): group by effort, Not read yet last,
+  oldest first. Table-driven tests.
+- `app.Board.Queue(ctx)`: from the existing `snapshot()` and `card()`; returns the
+  rows in order with their group.
+- The expanded row and the focus pane reuse `Thread`, `Decide`, `UndoSend`, `Dismiss`
+  and `DeepLook`. No new GitHub paths, no executor changes.
+- Frontend in `windows/board/`: `QueueView.tsx`, `QueueRow.tsx`, `FocusView.tsx`; the
+  sheet's tabs are shared, not copied. The keymap is a pure `lib/queue-keys.ts`
+  (key + state → action) with a Vitest table. `UIState.page` gains `"queue"`, the new
+  default, plus the cursor, the expanded row and focus.
+
+Order: (1) Go queue, test-first; (2) list with inline expand; (3) focus mode and keys.
