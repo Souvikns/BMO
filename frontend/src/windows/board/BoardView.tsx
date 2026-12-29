@@ -176,6 +176,7 @@ function Lane({ col, cards, now }: { col: Column; cards: Card[]; now: Date }) {
   return (
     <section
       aria-label={col.name}
+      data-column={col.id}
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);

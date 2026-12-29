@@ -16,6 +16,8 @@ import { refresh, showPage, useData, useUI } from "./store";
 
 // Must match app.EventBoardChanged in Go.
 const BOARD_CHANGED = "board:changed";
+// Must match app.EventBoardFocus in Go.
+const BOARD_FOCUS = "board:focus";
 
 /**
  * The main window: the triage board and Contributors
@@ -31,6 +33,14 @@ export function BoardWindow() {
     void refresh();
     return Events.On(BOARD_CHANGED, () => void refresh());
   }, []);
+
+  useEffect(
+    () =>
+      Events.On(BOARD_FOCUS, (e: { data: { repo: string; column: string } }) =>
+        focusBoard(e.data.repo, e.data.column),
+      ),
+    [],
+  );
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -53,6 +63,19 @@ export function BoardWindow() {
       {dialog?.kind === "column" && <ColumnDialog id={dialog.id} />}
       {dialog?.kind === "rules" && <RulesDialog repo={dialog.repo} />}
     </div>
+  );
+}
+
+/** Narrows the board to repo ("" for all) and scrolls column into view, as the tray asks. */
+function focusBoard(repo: string, column: string): void {
+  useUI.setState((s) => ({ page: "board", open: null, filter: { ...s.filter, repo } }));
+  void refresh();
+  if (!column) return;
+  // Wait a frame so the board is rendered before scrolling to the lane.
+  requestAnimationFrame(() =>
+    document
+      .querySelector(`[data-column="${CSS.escape(column)}"]`)
+      ?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" }),
   );
 }
 

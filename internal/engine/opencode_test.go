@@ -178,33 +178,13 @@ func TestCheckIsolatedDir(t *testing.T) {
 	}
 }
 
-func TestParseVersion(t *testing.T) {
-	tests := []struct {
-		in           string
-		major, minor int
-		ok           bool
-	}{
-		{"opencode v2.3.0", 2, 3, true},
-		{"2.3.14", 2, 3, true},
-		{"opencode v2.4.0-beta.1", 2, 4, true},
-		{"opencode dev", 0, 0, false},
-	}
-	for _, tt := range tests {
-		major, minor, err := parseVersion(tt.in)
-		if tt.ok != (err == nil) || major != tt.major || minor != tt.minor {
-			t.Errorf("parseVersion(%q) = %d, %d, %v", tt.in, major, minor, err)
-		}
-	}
-}
-
-func TestNewOpenCodeRejectsOtherVersions(t *testing.T) {
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "opencode")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho opencode v2.4.0\n"), 0o700); err != nil {
+func TestCheckVersionAcceptsAnyVersion(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "opencode")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho opencode v2.6.7\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	_, err := NewOpenCode(context.Background(), OpenCodeOptions{StateDir: dir, Bin: bin})
-	if !errors.Is(err, ErrEngineVersion) {
-		t.Fatalf("err = %v, want ErrEngineVersion", err)
+	v, err := checkVersion(context.Background(), bin)
+	if err != nil || v != "opencode v2.6.7" {
+		t.Fatalf("checkVersion = %q, %v; want the version and no error", v, err)
 	}
 }

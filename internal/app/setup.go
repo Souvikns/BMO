@@ -33,29 +33,25 @@ func NewSetup(st *store.Store, onFinish, onReposChanged func(), now func() time.
 
 // EngineStatus is the result of the engine check.
 type EngineStatus struct {
-	OK        bool   `json:"ok"`
-	Path      string `json:"path"`
-	Version   string `json:"version"`
-	Supported string `json:"supported"`
-	Problem   string `json:"problem"`
-	Fix       string `json:"fix"` // a command the user can copy
-	GitOK     bool   `json:"gitOk"`
-	GitPath   string `json:"gitPath"`
+	OK      bool   `json:"ok"`
+	Path    string `json:"path"`
+	Version string `json:"version"`
+	Problem string `json:"problem"`
+	Fix     string `json:"fix"` // a command the user can copy
+	GitOK   bool   `json:"gitOk"`
+	GitPath string `json:"gitPath"`
 }
 
 // CheckEngine finds OpenCode and checks its version, then finds git, which
 // BMO uses to check issues against the code.
 func (s *Setup) CheckEngine(ctx context.Context) EngineStatus {
 	path, version, err := engine.LocateOpenCode(ctx)
-	st := EngineStatus{OK: err == nil, Path: path, Version: version, Supported: engine.SupportedVersion}
+	st := EngineStatus{OK: err == nil, Path: path, Version: version}
 	switch {
 	case err == nil:
 	case errors.Is(err, engine.ErrEngineMissing):
 		st.Problem = "OpenCode isn't installed."
 		st.Fix = "curl -fsSL https://opencode.ai/install | bash"
-	case errors.Is(err, engine.ErrEngineVersion):
-		st.Problem = fmt.Sprintf("BMO needs OpenCode %s; found %s.", engine.SupportedVersion, version)
-		st.Fix = "opencode upgrade 2.3.0"
 	default:
 		st.Problem = err.Error()
 	}

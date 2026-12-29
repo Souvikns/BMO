@@ -4,6 +4,7 @@ import "./index.css";
 import { BoardWindow } from "@/windows/board/BoardWindow";
 import { FirstRunWindow } from "@/windows/firstrun/FirstRunWindow";
 import { SettingsWindow } from "@/windows/settings/SettingsWindow";
+import { TrayWindow } from "@/windows/tray/TrayWindow";
 
 // Every window loads this bundle; main.go gives each one its own #/route.
 function WindowForRoute() {
@@ -12,6 +13,8 @@ function WindowForRoute() {
       return <FirstRunWindow />;
     case "#/settings":
       return <SettingsWindow />;
+    case "#/tray":
+      return <TrayWindow />;
     default:
       return <BoardWindow />;
   }
