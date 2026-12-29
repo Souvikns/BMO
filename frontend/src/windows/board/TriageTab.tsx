@@ -1,4 +1,3 @@
-import { Browser } from "@wailsio/runtime";
 import { cn } from "cn";
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -6,14 +5,7 @@ import { Markdown } from "@/components/Markdown";
 import { Button } from "@/components/ui/button";
 import { effortLabel } from "@/lib/board";
 import { clockTime } from "@/lib/format";
-import {
-  actionTitle,
-  editableText,
-  evidenceURL,
-  moveLabel,
-  verdictLabel,
-  withText,
-} from "@/lib/proposals";
+import { actionTitle, editableText, moveLabel, verdictLabel, withText } from "@/lib/proposals";
 import { decisionLabel, inFlight, secondsLeft, sendLabel } from "@/lib/sends";
 import type {
   AssessmentView,
@@ -21,6 +13,7 @@ import type {
   ProposalView,
   SendView,
 } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
+import { BugChecks, EvidenceList, PRReviews, Standing } from "./FlowBlocks";
 import { decide, openSuggestions, retrySend, undoSend, useData, useUI } from "./store";
 
 const heading = "font-medium text-muted-foreground text-xs uppercase tracking-wide";
@@ -73,6 +66,9 @@ function Read({ a, detail }: { a: AssessmentView; detail: Detail }) {
           {a.needsDecision && " · needs a yes/no or a design"}
         </p>
       </section>
+      <Standing a={a} />
+      <BugChecks a={a} detail={detail} />
+      <PRReviews a={a} detail={detail} />
       {a.effort && (
         <section className="flex flex-col gap-1">
           <p className={heading}>Effort for you</p>
@@ -113,31 +109,7 @@ function Read({ a, detail }: { a: AssessmentView; detail: Detail }) {
       {v && (v.evidence ?? []).length > 0 && (
         <section className="flex flex-col gap-2">
           <p className={heading}>Evidence</p>
-          {(v.evidence ?? []).map((e) => {
-            const url = e.source === "code" ? evidenceURL(detail.repo, a.codeAt, e.ref) : null;
-            return (
-              <figure
-                key={`${e.ref}-${e.quote}`}
-                className="flex flex-col gap-1 rounded-lg border border-border bg-card p-3"
-              >
-                <blockquote className="font-mono text-xs">{e.quote}</blockquote>
-                <figcaption className="text-muted-foreground text-xs">
-                  {url ? (
-                    <button
-                      type="button"
-                      onClick={() => void Browser.OpenURL(url)}
-                      className="text-primary hover:underline"
-                    >
-                      {e.ref}
-                    </button>
-                  ) : (
-                    e.ref
-                  )}{" "}
-                  · {e.source}
-                </figcaption>
-              </figure>
-            );
-          })}
+          <EvidenceList evidence={v.evidence ?? []} repo={detail.repo} codeAt={a.codeAt} />
         </section>
       )}
       {a.deepSuggested && !a.deepQueued && (
@@ -153,7 +125,7 @@ function Read({ a, detail }: { a: AssessmentView; detail: Detail }) {
 }
 
 /** Sent actions from the sends log, each with Undo while GitHub allows it. */
-function AlreadyDid({ sends }: { sends: SendView[] }) {
+export function AlreadyDid({ sends }: { sends: SendView[] }) {
   const dryRun = useData((s) => s.overview?.dryRun ?? true);
   const done = sends.filter((s) => s.state !== "queued");
   if (done.length === 0) return null;
@@ -195,7 +167,8 @@ function AlreadyDid({ sends }: { sends: SendView[] }) {
   );
 }
 
-function ModelFooter({ a }: { a: AssessmentView }) {
+/** The model, attempts and cost, and the prompt it saw. */
+export function ModelFooter({ a }: { a: AssessmentView }) {
   return (
     <div className="flex flex-col gap-1 border-border border-t pt-3 text-muted-foreground text-xs">
       <p>
@@ -213,7 +186,8 @@ function ModelFooter({ a }: { a: AssessmentView }) {
   );
 }
 
-function Suggestions({ detail }: { detail: Detail }) {
+/** The undecided suggestions, ticked by default, and BMO's private notes. */
+export function Suggestions({ detail }: { detail: Detail }) {
   const all = openSuggestions(detail);
   const notes = (detail.assessment?.proposals ?? []).filter((p) => p.action.kind === "note");
   return (

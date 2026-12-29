@@ -69,7 +69,7 @@ function run(a: QueueAction): void {
         (s) => s.decision === "pending" && editableText(s.edited ?? s.action),
       );
       const text = p && editableText(p.edited ?? p.action);
-      if (p && text) useUI.setState({ editing: p.id, draft: text.value, tab: "triage" });
+      if (p && text) useUI.setState({ editing: p.id, draft: text.value });
       else useUI.setState({ notice: "No reply to edit here." });
       return;
     }

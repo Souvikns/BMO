@@ -25,8 +25,8 @@ keyboard.
   the right pane follows the cursor. A repo filter and a search box sit at the top.
 - **Rows** are two lines: the title (bold until you've opened it this session), then
   `cli#1852 · 15m · 3d` (short ref, effort, age).
-- **The right pane** shows the thread's header and the card sheet's tabs (Triage,
-  Story, Issue, Changes, People), with Approve · Skip · Dismiss · Open on GitHub
+- **The right pane** shows the thread's header and everything about it in one scroll
+  (`2026-12-30-thread-flow-design.md` §5), with Approve · Skip · Dismiss · Open on GitHub
   pinned in a bar at the bottom. The left column's header counts
   "12 of 87 · 31 quick wins left".
 - Empty queue: "All caught up", with a link to the Board.

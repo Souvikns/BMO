@@ -78,13 +78,14 @@ it isn't queued again until it changes.
 
 One scroll, top to bottom, with the action bar pinned below:
 
-1. **Summary** and **Where it stands**.
+1. **Summary** (quick read or deep look, effort), **Where it stands** and the next step.
 2. **Bug checks** (bugs only): Steps ✓ / missing what · Reproducible yes / no /
    unclear with the quoted code, or "deep look running…" · Will fix.
 3. **PRs**, the review-first one on top and marked: *Does* · *Check yourself*.
 4. **Suggestions** with their ticks, as in the Triage tab.
-5. **The conversation** (the Story tab's content).
-6. Links to **Changes** and **People**, which open the board's sheet tabs.
+5. **The conversation**: the issue and its replies, or the timeline for a PR with no issue.
+6. Folded sections for the **Timeline**, **PR changes** and **People**, and what the
+   model saw.
 
 The board's card sheet keeps its tabs and shows the same new blocks in Triage.
 

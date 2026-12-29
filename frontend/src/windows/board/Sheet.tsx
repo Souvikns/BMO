@@ -67,8 +67,8 @@ export function Sheet() {
   );
 }
 
-/** A thread's tab strip and the open tab, shared by the sheet and the queue's focus mode. */
-export function ThreadTabs({ detail }: { detail: Detail }) {
+/** A thread's tab strip and the open tab, in the card sheet. */
+function ThreadTabs({ detail }: { detail: Detail }) {
   const tab = useUI((s) => s.tab);
   const tabs = tabsFor(detail);
   const current = tabs.includes(tab) ? tab : "triage";
