@@ -7,17 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
-)
-
-// Supported OpenCode versions: 2.3.x. The event format and the isolation
-// recipe were verified against these; re-run the integration tests before
-// widening the range.
-const (
-	supportedMajor = 2
-	supportedMinor = 3
 )
 
 // findOpenCode locates the opencode binary. Apps started from Finder don't
@@ -38,34 +28,14 @@ func findOpenCode(home string) (string, error) {
 	return "", fmt.Errorf("find opencode: %w", ErrEngineMissing)
 }
 
-// checkVersion runs `opencode --version` and rejects unsupported versions.
+// checkVersion runs `opencode --version`, which also proves the binary runs.
+// Any version is accepted.
 func checkVersion(ctx context.Context, bin string) (string, error) {
 	out, err := exec.CommandContext(ctx, bin, "--version").Output()
 	if err != nil {
 		return "", fmt.Errorf("run %s --version: %w", bin, err)
 	}
-	v := strings.TrimSpace(string(out))
-	major, minor, err := parseVersion(v)
-	if err != nil {
-		return v, err
-	}
-	if major != supportedMajor || minor != supportedMinor {
-		return v, fmt.Errorf("opencode %s, need %d.%d.x: %w", v, supportedMajor, supportedMinor, ErrEngineVersion)
-	}
-	return v, nil
-}
-
-var versionRe = regexp.MustCompile(`v?(\d+)\.(\d+)\.\d+`)
-
-// parseVersion extracts major and minor from output like "opencode v2.3.0".
-func parseVersion(s string) (major, minor int, err error) {
-	m := versionRe.FindStringSubmatch(s)
-	if m == nil {
-		return 0, 0, fmt.Errorf("parse opencode version %q: %w", s, ErrEngineVersion)
-	}
-	major, _ = strconv.Atoi(m[1])
-	minor, _ = strconv.Atoi(m[2])
-	return major, minor, nil
+	return strings.TrimSpace(string(out)), nil
 }
 
 // errInsideRepoOrHome is returned when the working directory would let
@@ -90,9 +60,8 @@ func checkIsolatedDir(dir, home string) error {
 	}
 }
 
-// LocateOpenCode finds opencode and checks its version without preparing an
-// engine, for the setup screen. On ErrEngineVersion the found version is
-// still returned.
+// LocateOpenCode finds opencode and reads its version without preparing an
+// engine, for the setup screen.
 func LocateOpenCode(ctx context.Context) (path, version string, err error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -104,6 +73,3 @@ func LocateOpenCode(ctx context.Context) (path, version string, err error) {
 	version, err = checkVersion(ctx, path)
 	return path, version, err
 }
-
-// SupportedVersion describes the OpenCode versions BMO accepts, for messages.
-const SupportedVersion = "2.3.x"

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
@@ -47,16 +48,22 @@ func main() {
 
 	// Windows and the app are created below; these callbacks only run after app.Run starts.
 	var a *application.App
-	var boardWin, firstRun, settings *application.WebviewWindow
+	var boardWin, firstRun, settings, popover *application.WebviewWindow
+	// trayDirty asks trayCount to recount; a full buffer means a recount is already due.
+	trayDirty := make(chan struct{}, 1)
+	changed := func() {
+		a.Event.Emit(app.EventBoardChanged)
+		select {
+		case trayDirty <- struct{}{}:
+		default:
+		}
+	}
 	clones := newClones(stateDir)
 	engines, defaults := engineBuilders(stateDir), defaultSettings()
-	poll := poller.New(st, githubSource, poller.RealClock{}, time.Duration(defaults.SyncMinutes)*time.Minute, func() {
-		a.Event.Emit(app.EventBoardChanged)
-	}, triageConfig(st, clones, engines))
+	poll := poller.New(st, githubSource, poller.RealClock{}, time.Duration(defaults.SyncMinutes)*time.Minute,
+		changed, triageConfig(st, clones, engines))
 	writer, sending := githubWriter()
-	exec := executor.New(st, writer, poller.RealClock{}, func() {
-		a.Event.Emit(app.EventBoardChanged)
-	}, func(string) { poll.SyncNow() })
+	exec := executor.New(st, writer, poller.RealClock{}, changed, func(string) { poll.SyncNow() })
 	setup := app.NewSetup(st, func() {
 		firstRun.Hide()
 		boardWin.Show()
@@ -68,6 +75,25 @@ func main() {
 			go pruneClones(ctx, st, clones)
 		}
 	}, time.Now)
+	boardSvc := app.NewBoard(app.BoardDeps{
+		Store: st, Poller: poll, Executor: exec, DryRun: !sending,
+		OpenSettings: func() { openSettings(settings) },
+		TrackRecords: func(logins []string) { go poll.SyncTrackRecords(ctx, logins) },
+		Now:          time.Now, StallAfter: stallAfter,
+	})
+	traySvc := app.NewTray(app.TrayDeps{
+		Board: boardSvc,
+		OpenBoard: func(repo, column string) {
+			popover.Hide()
+			showWindow(boardWin)
+			a.Event.Emit(app.EventBoardFocus, app.BoardFocus{Repo: repo, Column: column})
+		},
+		OpenSettings: func() {
+			popover.Hide()
+			openSettings(settings)
+		},
+		Quit: func() { a.Quit() },
+	})
 
 	a = application.New(application.Options{
 		Name:        "BMO",
@@ -77,14 +103,10 @@ func main() {
 			application.NewService(app.NewSettings(app.SettingsDeps{
 				Store: st, Defaults: defaults, DryRun: !sending, Engines: engines,
 				Key:      app.Keychain{Get: engine.AnthropicKey, Set: engine.SaveAnthropicKey, Delete: engine.DeleteAnthropicKey},
-				OnChange: func() { a.Event.Emit(app.EventBoardChanged) },
+				OnChange: changed,
 			})),
-			application.NewService(app.NewBoard(app.BoardDeps{
-				Store: st, Poller: poll, Executor: exec, DryRun: !sending,
-				OpenSettings: func() { openSettings(settings) },
-				TrackRecords: func(logins []string) { go poll.SyncTrackRecords(ctx, logins) },
-				Now:          time.Now, StallAfter: stallAfter,
-			})),
+			application.NewService(boardSvc),
+			application.NewService(traySvc),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -98,6 +120,7 @@ func main() {
 	boardWin = newWindow(a, "board", "BMO — Board", "/", 1440, 900, true)
 	firstRun = newWindow(a, "firstrun", "Welcome to BMO", "/#/firstrun", 960, 680, len(watched) > 0)
 	settings = newWindow(a, "settings", "BMO — Settings", "/#/settings", 1040, 720, true)
+	popover = newPopover(a)
 
 	menu := a.NewMenu()
 	menu.Add("Open Board").OnClick(func(*application.Context) { showWindow(boardWin) })
@@ -108,12 +131,16 @@ func main() {
 	tray := a.SystemTray.New()
 	tray.SetTemplateIcon(trayicon.Frame(0))
 	tray.SetTooltip("BMO")
+	// Left click opens the popover; right click keeps the plain menu.
 	tray.SetMenu(menu)
+	tray.AttachWindow(popover).WindowOffset(4)
 
 	a.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go poll.Run(ctx)
 		go exec.Run(ctx)
 		go animateTray(ctx, tray, poll)
+		go trayCount(ctx, tray, traySvc, trayDirty)
+		trayDirty <- struct{}{}
 	})
 
 	if err := a.Run(); err != nil {
@@ -131,6 +158,28 @@ func animateTray(ctx context.Context, tray *application.SystemTray, poll *poller
 		return s.Syncing || s.Triaging != "" || s.QuickTotal > 0
 	}
 	trayicon.Animate(ctx, t.C, busy, func(png []byte) { tray.SetTemplateIcon(png) })
+}
+
+// trayCount shows the "need you" count next to the tray icon, recounting
+// whenever the board changes. All caught up shows the glyph alone.
+func trayCount(ctx context.Context, tray *application.SystemTray, t *app.Tray, dirty <-chan struct{}) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-dirty:
+		}
+		s, err := t.Summary(ctx)
+		if err != nil {
+			slog.Warn("count for the tray", "err", err)
+			continue
+		}
+		label := ""
+		if s.NeedYou > 0 {
+			label = strconv.Itoa(s.NeedYou)
+		}
+		tray.SetLabel(label)
+	}
 }
 
 // defaultSettings are the settings until the maintainer changes them in
@@ -307,6 +356,32 @@ func newWindow(a *application.App, name, title, url string, w, h int, hidden boo
 		win.Hide()
 		e.Cancel()
 	})
+	return win
+}
+
+// newPopover creates the tray popover (docs/ux-spec.md §6.1): a small
+// frameless window under the tray icon that hides when it loses focus.
+func newPopover(a *application.App) *application.WebviewWindow {
+	win := a.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:        "tray",
+		Title:       "BMO",
+		Width:       340,
+		Height:      460,
+		URL:         "/#/tray",
+		Hidden:      true,
+		Frameless:   true,
+		AlwaysOnTop: true,
+		// It's sized to fit; the user doesn't resize a menu.
+		DisableResize: true,
+		Mac: application.MacWindow{
+			Backdrop: application.MacBackdropTranslucent,
+		},
+	})
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		win.Hide()
+		e.Cancel()
+	})
+	win.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { win.Hide() })
 	return win
 }
 

@@ -79,9 +79,6 @@ export function EngineTab() {
               {checks.opencode.path
                 ? `${checks.opencode.version} at ${checks.opencode.path}`
                 : "Not found"}
-              <span className="text-muted-foreground">
-                (BMO supports {checks.opencode.supported})
-              </span>
             </Row>
             <Row label="Sign-in">Your own OpenCode login and provider keys</Row>
           </EngineCard>
