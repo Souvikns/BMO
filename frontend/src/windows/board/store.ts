@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { BoardFilter, Sort } from "@/lib/board";
+import { filterQueue, keepCursor, same, step } from "@/lib/queue";
 import * as Board from "../../../bindings/github.com/Souvikns/BMO/internal/app/board";
 import type {
   Card,
@@ -7,6 +8,7 @@ import type {
   Detail,
   Overview,
   ProposalView,
+  QueueItem,
 } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
 import type { Column } from "../../../bindings/github.com/Souvikns/BMO/internal/board/models";
 import type { Action } from "../../../bindings/github.com/Souvikns/BMO/internal/proposal/models";
@@ -24,10 +26,16 @@ export interface CardKey {
 
 /** Where the user is and what narrows the board. */
 interface UIState {
-  page: "board" | "contributors";
-  filter: BoardFilter;
+  page: "queue" | "board" | "contributors";
+  filter: BoardFilter; // the queue shares its repo filter
+  search: string; // the queue's search box
+  expanded: boolean; // the queue's selected row is open in place
+  focus: boolean; // the queue is in focus mode: rail on the left, item on the right
+  cursor: number; // the selected row's position in the queue, to land on when it leaves
+  approved: Record<string, boolean>; // queue rows approved this session, by "repo#n"
+  lastApproved: { row: string; ids: number[] } | null; // the last approval, for U to take back
+  open: CardKey | null; // the card whose sheet is open; in the queue, the selected row
   sort: Sort;
-  open: CardKey | null; // the card whose sheet is open
   tab: Tab;
   unticked: Record<number, boolean>; // suggestions the user unticked, by proposal id
   editing: number | null; // the suggestion whose text is being edited
@@ -38,7 +46,13 @@ interface UIState {
 
 /** UI state. */
 export const useUI = create<UIState>(() => ({
-  page: "board",
+  page: "queue",
+  search: "",
+  expanded: false,
+  focus: false,
+  cursor: 0,
+  approved: {},
+  lastApproved: null,
   filter: { repo: "", labels: [], view: "", showDone: false },
   sort: "waiting",
   open: null,
@@ -54,6 +68,7 @@ export const useUI = create<UIState>(() => ({
 interface DataState {
   overview: Overview | null;
   cards: Card[];
+  queue: QueueItem[];
   detail: Detail | null;
   contributors: Contributors | null;
   error: string;
@@ -63,6 +78,7 @@ interface DataState {
 export const useData = create<DataState>(() => ({
   overview: null,
   cards: [],
+  queue: [],
   detail: null,
   contributors: null,
   error: "",
@@ -108,7 +124,12 @@ export async function refresh(): Promise<void> {
 
 async function load(): Promise<void> {
   try {
-    if (useUI.getState().page === "contributors") {
+    const page = useUI.getState().page;
+    if (page === "queue") {
+      const [overview, queue] = await Promise.all([Board.Overview(), Board.Queue()]);
+      useData.setState({ overview, queue: queue ?? [], error: "" });
+      followCursor();
+    } else if (page === "contributors") {
       const [overview, contributors] = await Promise.all([Board.Overview(), Board.Contributors()]);
       useData.setState({ overview, contributors, error: "" });
     } else {
@@ -137,10 +158,64 @@ async function loadDetail(): Promise<void> {
   }
 }
 
-/** Switches between the board and Contributors. */
+/** Switches between the queue, the board and Contributors. */
 export function showPage(page: UIState["page"]): void {
-  useUI.setState({ page });
+  useUI.setState({ page, open: null, expanded: false, focus: false });
+  useData.setState({ detail: null });
   void refresh();
+}
+
+/** The queue as shown: narrowed by the repo filter and the search. */
+export function shownQueue(): QueueItem[] {
+  const { filter, search } = useUI.getState();
+  return filterQueue(useData.getState().queue, filter.repo, search);
+}
+
+// After a reload, keeps the cursor on its row, or on the row that took its
+// place when it left the queue (approved, dismissed, moved on).
+function followCursor(): void {
+  const { open, cursor } = useUI.getState();
+  if (!open) return;
+  const next = keepCursor(shownQueue(), open, cursor);
+  if (!same(next, open)) select(next, useUI.getState().expanded);
+}
+
+/** Selects a queue row (null clears it) and loads its thread. */
+export function select(item: CardKey | null, expanded = false): void {
+  const shown = shownQueue();
+  const cursor = item
+    ? Math.max(
+        0,
+        shown.findIndex((i) => same(i, item)),
+      )
+    : 0;
+  const key = item ? { repo: item.repo, anchor: item.anchor } : null;
+  const changed = !same(key, useUI.getState().open);
+  useUI.setState({
+    open: key,
+    cursor,
+    expanded: !!key && expanded,
+    ...(changed ? { tab: "triage" as Tab, unticked: {}, editing: null, notice: "" } : {}),
+  });
+  if (changed) {
+    useData.setState({ detail: null });
+    void loadDetail();
+  }
+}
+
+/** Moves the queue's cursor by delta rows, keeping the row open if it was. */
+export function moveCursor(delta: number): void {
+  const { open, expanded } = useUI.getState();
+  select(step(shownQueue(), open, delta), expanded);
+}
+
+/** Moves on to the next row without deciding anything; the item stays. */
+export function skip(): void {
+  const { open, expanded } = useUI.getState();
+  const shown = shownQueue();
+  const at = shown.findIndex((i) => same(i, open));
+  if (at >= 0 && at < shown.length - 1) select(shown[at + 1] ?? null, expanded);
+  else useUI.setState({ notice: "That was the last one." });
 }
 
 /** Opens a card's sheet. */
@@ -188,7 +263,8 @@ export async function moveCard(key: CardKey, column: string): Promise<void> {
 export async function dismiss(key: CardKey): Promise<void> {
   try {
     await Board.Dismiss(key.repo, key.anchor);
-    closeCard();
+    // In the queue the cursor stays put; the reload lands it on the next row.
+    if (useUI.getState().page !== "queue") closeCard();
   } catch (err) {
     useData.setState({ error: message(err) });
   }
@@ -216,6 +292,56 @@ export async function approveTicked(): Promise<void> {
     },
     `Approved ${ticked.length}.${github ? ` GitHub actions go in 10 s${dryRun ? " (dry run: logged, not sent)" : ""}; Undo takes them back.` : ""}`,
   );
+}
+
+/**
+ * Approves the selected queue row's ticked suggestions and moves on. The
+ * row stays, greyed, until its thread leaves the queue.
+ */
+export async function approveAndNext(): Promise<void> {
+  const { unticked, open } = useUI.getState();
+  const detail = useData.getState().detail;
+  if (!open || !detail || !same(detail, open)) return;
+  if (detail.assessment?.stale) {
+    useUI.setState({ notice: "Changed since BMO read it: wait for the new read." });
+    return;
+  }
+  const ticked = openSuggestions(detail).filter((p) => p.decision === "pending" && !unticked[p.id]);
+  if (ticked.length === 0) {
+    useUI.setState({ notice: "Nothing ticked: S skips, D dismisses." });
+    return;
+  }
+  try {
+    for (const p of ticked) await Board.Decide(p.id, "approved", null);
+  } catch (err) {
+    useUI.setState({ notice: message(err) });
+    await refresh();
+    return;
+  }
+  const github = ticked.some((p) => p.sendable);
+  const row = `${open.repo}#${open.anchor}`;
+  useUI.setState((s) => ({
+    approved: { ...s.approved, [row]: true },
+    lastApproved: { row, ids: ticked.map((p) => p.id) },
+  }));
+  skip();
+  useUI.setState({
+    notice: `Approved ${ticked.length}.${github ? " GitHub actions go in 10 s · U undoes." : ""}`,
+  });
+  await refresh();
+}
+
+/** Takes back the last queue approval: unsent actions are cancelled, sent ones undone. */
+export async function undoLast(): Promise<void> {
+  const last = useUI.getState().lastApproved;
+  if (!last) {
+    useUI.setState({ notice: "Nothing to undo." });
+    return;
+  }
+  useUI.setState((s) => ({ lastApproved: null, approved: { ...s.approved, [last.row]: false } }));
+  await act(async () => {
+    for (const id of last.ids) await Board.Decide(id, "pending", null);
+  }, "Taken back.");
 }
 
 /** Rejects every ticked, undecided suggestion. */

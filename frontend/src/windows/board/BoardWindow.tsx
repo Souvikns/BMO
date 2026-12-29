@@ -10,6 +10,7 @@ import type { Overview } from "../../../bindings/github.com/Souvikns/BMO/interna
 import { BoardView } from "./BoardView";
 import { ColumnDialog } from "./ColumnDialog";
 import { ContributorsView } from "./ContributorsView";
+import { QueueView } from "./QueueView";
 import { RulesDialog } from "./RulesDialog";
 import { Sheet } from "./Sheet";
 import { refresh, showPage, useData, useUI } from "./store";
@@ -57,8 +58,10 @@ export function BoardWindow() {
     <div className="flex h-screen flex-col">
       <Header />
       <main className="relative min-h-0 flex-1">
-        {page === "board" ? <BoardView /> : <ContributorsView />}
-        {open && <Sheet />}
+        {page === "queue" && <QueueView />}
+        {page === "board" && <BoardView />}
+        {page === "contributors" && <ContributorsView />}
+        {page === "board" && open && <Sheet />}
       </main>
       {dialog?.kind === "column" && <ColumnDialog id={dialog.id} />}
       {dialog?.kind === "rules" && <RulesDialog repo={dialog.repo} />}
@@ -78,6 +81,8 @@ function focusBoard(repo: string, column: string): void {
       ?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" }),
   );
 }
+
+const PAGE_NAMES = { queue: "Queue", board: "Board", contributors: "Contributors" } as const;
 
 function Header() {
   const page = useUI((s) => s.page);
@@ -110,7 +115,7 @@ function Header() {
       <header className="titlebar flex h-11 items-center gap-4 pr-3 pl-20 text-sm">
         <span className="font-semibold">BMO</span>
         <nav className="flex gap-1">
-          {(["board", "contributors"] as const).map((p) => (
+          {(["queue", "board", "contributors"] as const).map((p) => (
             <button
               key={p}
               type="button"
@@ -120,7 +125,7 @@ function Header() {
                 page === p ? "bg-primary/10 font-medium text-primary" : "hover:bg-muted",
               )}
             >
-              {p === "board" ? "Board" : "Contributors"}
+              {PAGE_NAMES[p]}
             </button>
           ))}
         </nav>

@@ -213,7 +213,7 @@ function ModelFooter({ a }: { a: AssessmentView }) {
   );
 }
 
-function Suggestions({ detail }: { detail: Detail }) {
+export function Suggestions({ detail }: { detail: Detail }) {
   const all = openSuggestions(detail);
   const notes = (detail.assessment?.proposals ?? []).filter((p) => p.action.kind === "note");
   return (
