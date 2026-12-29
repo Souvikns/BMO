@@ -44,9 +44,6 @@ export function tabsFor(d: Detail | null): Tab[] {
 /** An opened card, sliding over the board (wireframe "Issue opened from the board"). */
 export function Sheet() {
   const detail = useData((s) => s.detail);
-  const tab = useUI((s) => s.tab);
-  const tabs = tabsFor(detail);
-  const current = tabs.includes(tab) ? tab : "triage";
   return (
     <div className="absolute inset-0 z-10 flex">
       <button
@@ -61,39 +58,51 @@ export function Sheet() {
         ) : (
           <>
             <SheetHeader detail={detail} />
-            <div className="-mb-px flex gap-5 border-border border-b px-6 text-sm" role="tablist">
-              {tabs.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  aria-selected={current === t}
-                  onClick={() => useUI.setState({ tab: t })}
-                  className={cn(
-                    "border-b-2 pb-2",
-                    current === t
-                      ? "border-primary font-medium text-foreground"
-                      : "border-transparent text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {TAB_LABELS[t]}
-                </button>
-              ))}
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              {current === "triage" && <TriageTab detail={detail} />}
-              <div className="px-6 py-5">
-                {current === "story" && <StoryTab detail={detail} />}
-                {current === "issue" && <IssueTab detail={detail} />}
-                {current === "changes" && <ChangesTab detail={detail} />}
-                {current === "people" && <PeopleTab detail={detail} />}
-              </div>
-            </div>
+            <ThreadTabs detail={detail} />
             <SheetFooter detail={detail} />
           </>
         )}
       </section>
     </div>
+  );
+}
+
+/** A thread's tab strip and the open tab, shared by the sheet and the queue's focus mode. */
+export function ThreadTabs({ detail }: { detail: Detail }) {
+  const tab = useUI((s) => s.tab);
+  const tabs = tabsFor(detail);
+  const current = tabs.includes(tab) ? tab : "triage";
+  return (
+    <>
+      <div className="-mb-px flex gap-5 border-border border-b px-6 text-sm" role="tablist">
+        {tabs.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={current === t}
+            onClick={() => useUI.setState({ tab: t })}
+            className={cn(
+              "border-b-2 pb-2",
+              current === t
+                ? "border-primary font-medium text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {TAB_LABELS[t]}
+          </button>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {current === "triage" && <TriageTab detail={detail} />}
+        <div className="px-6 py-5">
+          {current === "story" && <StoryTab detail={detail} />}
+          {current === "issue" && <IssueTab detail={detail} />}
+          {current === "changes" && <ChangesTab detail={detail} />}
+          {current === "people" && <PeopleTab detail={detail} />}
+        </div>
+      </div>
+    </>
   );
 }
 

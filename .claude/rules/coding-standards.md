@@ -43,8 +43,8 @@ direct version. Match what the surrounding code already does.
 
 - `strict` on. No `any`, no `!` to silence the compiler.
 - Function components only. Logic that isn't rendering goes in hooks or `lib/`.
-- Every UI action has a keyboard shortcut (see `docs/ux-spec.md`). Paused for the board
-  until its new keymap is designed; only ⌘R (sync) is bound for now.
+- Every UI action has a keyboard shortcut (see `docs/ux-spec.md`). The queue's keymap is in
+  `docs/specs/2026-12-29-queue-design.md`; the board stays mouse first, with only ⌘R (sync).
 - Use the design tokens; no hard-coded colours.
 
 ## Commits

@@ -296,6 +296,12 @@ function Suggestion({ p, n }: { p: ProposalView; n: number }) {
           autoFocus
           value={draft}
           onChange={(e) => useUI.setState({ draft: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.metaKey && e.key === "Enter") {
+              e.preventDefault();
+              void decide(p, "edited", withText(p.action, draft));
+            }
+          }}
           className="min-h-32 rounded-md border border-border bg-background p-2 font-mono text-xs"
         />
       ) : (

@@ -1,6 +1,6 @@
 import { Browser } from "@wailsio/runtime";
 import { cn } from "cn";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { effortLabel } from "@/lib/board";
 import { same, shortRef } from "@/lib/queue";
@@ -8,7 +8,16 @@ import type {
   Detail,
   QueueItem,
 } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
-import { approveAndNext, dismiss, openSuggestions, select, skip, useData, useUI } from "./store";
+import {
+  approveAndNext,
+  deepLook,
+  dismiss,
+  openSuggestions,
+  select,
+  skip,
+  useData,
+  useUI,
+} from "./store";
 import { Suggestions } from "./TriageTab";
 
 /** One queue row: repo#number, title, effort. Selected and expanded, it shows BMO's read and suggestions. */
@@ -102,35 +111,66 @@ export function Read({ detail }: { detail: Detail }) {
 export function RowActions({ detail }: { detail: Detail }) {
   const unticked = useUI((s) => s.unticked);
   const notice = useUI((s) => s.notice);
+  const hinting = useUI((s) => s.hinting);
   const pending = openSuggestions(detail).filter((p) => p.decision === "pending");
   const ticked = pending.filter((p) => !unticked[p.id]).length;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" disabled={ticked === 0} onClick={() => void approveAndNext()}>
-        Approve {ticked > 0 && `${ticked} of ${pending.length}`} <Kbd>A</Kbd>
-      </Button>
-      <Button size="sm" variant="outline" onClick={skip}>
-        Skip <Kbd>S</Kbd>
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        title="Hide until the thread changes"
-        onClick={() => void dismiss({ repo: detail.repo, anchor: detail.anchor })}
-      >
-        Dismiss <Kbd>D</Kbd>
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => detail.url && void Browser.OpenURL(detail.url)}
-      >
-        Open on GitHub <Kbd>O</Kbd>
-      </Button>
-      <span className="min-w-0 flex-1 truncate text-right text-muted-foreground text-xs">
-        {notice}
-      </span>
+    <div className="flex flex-col gap-2">
+      {hinting && <HintForm detail={detail} />}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={ticked === 0} onClick={() => void approveAndNext()}>
+          Approve {ticked > 0 && `${ticked} of ${pending.length}`} <Kbd>A</Kbd>
+        </Button>
+        <Button size="sm" variant="outline" onClick={skip}>
+          Skip <Kbd>S</Kbd>
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          title="Hide until the thread changes"
+          onClick={() => void dismiss({ repo: detail.repo, anchor: detail.anchor })}
+        >
+          Dismiss <Kbd>D</Kbd>
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => detail.url && void Browser.OpenURL(detail.url)}
+        >
+          Open on GitHub <Kbd>O</Kbd>
+        </Button>
+        <span className="min-w-0 flex-1 truncate text-right text-muted-foreground text-xs">
+          {notice}
+        </span>
+      </div>
     </div>
+  );
+}
+
+/** Tell BMO what it missed and re-run a deep look (H). */
+function HintForm({ detail }: { detail: Detail }) {
+  const [hint, setHint] = useState("");
+  return (
+    <form
+      className="flex gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void deepLook(detail, hint.trim());
+        useUI.setState({ hinting: false });
+      }}
+    >
+      <input
+        // biome-ignore lint/a11y/noAutofocus: the user just pressed H to type a hint
+        autoFocus
+        value={hint}
+        onChange={(e) => setHint(e.target.value)}
+        placeholder="Tell BMO what it missed, then ⏎ · Esc cancels"
+        className="h-8 flex-1 rounded-md border border-border bg-card px-2 text-sm"
+      />
+      <Button size="sm" type="submit" disabled={!hint.trim()}>
+        Re-run
+      </Button>
+    </form>
   );
 }
 

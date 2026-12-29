@@ -32,6 +32,8 @@ interface UIState {
   expanded: boolean; // the queue's selected row is open in place
   focus: boolean; // the queue is in focus mode: rail on the left, item on the right
   cursor: number; // the selected row's position in the queue, to land on when it leaves
+  hinting: boolean; // the hint box for a deep look is open
+  help: boolean; // the queue's key overlay is open
   approved: Record<string, boolean>; // queue rows approved this session, by "repo#n"
   lastApproved: { row: string; ids: number[] } | null; // the last approval, for U to take back
   open: CardKey | null; // the card whose sheet is open; in the queue, the selected row
@@ -51,6 +53,8 @@ export const useUI = create<UIState>(() => ({
   expanded: false,
   focus: false,
   cursor: 0,
+  hinting: false,
+  help: false,
   approved: {},
   lastApproved: null,
   filter: { repo: "", labels: [], view: "", showDone: false },
@@ -195,7 +199,9 @@ export function select(item: CardKey | null, expanded = false): void {
     open: key,
     cursor,
     expanded: !!key && expanded,
-    ...(changed ? { tab: "triage" as Tab, unticked: {}, editing: null, notice: "" } : {}),
+    ...(changed
+      ? { tab: "triage" as Tab, unticked: {}, editing: null, notice: "", hinting: false }
+      : {}),
   });
   if (changed) {
     useData.setState({ detail: null });
@@ -214,7 +220,7 @@ export function skip(): void {
   const { open, expanded } = useUI.getState();
   const shown = shownQueue();
   const at = shown.findIndex((i) => same(i, open));
-  if (at >= 0 && at < shown.length - 1) select(shown[at + 1] ?? null, expanded);
+  if (at < shown.length - 1) select(shown[at + 1] ?? null, expanded);
   else useUI.setState({ notice: "That was the last one." });
 }
 
