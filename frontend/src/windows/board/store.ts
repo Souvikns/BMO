@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { BoardFilter, Sort } from "@/lib/board";
+import type { PaneTab } from "@/lib/pane-tabs";
 import { filterQueue, keepCursor, same, step } from "@/lib/queue";
 import * as Board from "../../../bindings/github.com/Souvikns/BMO/internal/app/board";
 import type {
@@ -38,6 +39,7 @@ interface UIState {
   open: CardKey | null; // the card whose sheet is open; in the queue, the selected row
   sort: Sort;
   tab: Tab;
+  paneTab: PaneTab; // the queue pane's open tab
   unticked: Record<number, boolean>; // suggestions the user unticked, by proposal id
   editing: number | null; // the suggestion whose text is being edited
   draft: string;
@@ -59,6 +61,7 @@ export const useUI = create<UIState>(() => ({
   sort: "waiting",
   open: null,
   tab: "triage",
+  paneTab: "triage",
   unticked: {},
   editing: null,
   draft: "",
@@ -200,7 +203,14 @@ export function select(item: CardKey | null): void {
     cursor,
     ...(key ? { seen: { ...useUI.getState().seen, [`${key.repo}#${key.anchor}`]: true } } : {}),
     ...(changed
-      ? { tab: "triage" as Tab, unticked: {}, editing: null, notice: "", hinting: false }
+      ? {
+          tab: "triage" as Tab,
+          paneTab: "triage" as PaneTab,
+          unticked: {},
+          editing: null,
+          notice: "",
+          hinting: false,
+        }
       : {}),
   });
   if (changed) {

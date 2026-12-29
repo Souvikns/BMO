@@ -1,7 +1,9 @@
 import { Browser } from "@wailsio/runtime";
+import { cn } from "cn";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { effortLabel } from "@/lib/board";
+import { checksFlagged, type PaneTab, paneTabsFor } from "@/lib/pane-tabs";
 import { same } from "@/lib/queue";
 import type { Detail } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
 import { Label } from "./bits";
@@ -16,6 +18,7 @@ import { AlreadyDid, ModelFooter, Suggestions } from "./TriageTab";
 export function QueuePane() {
   const open = useUI((s) => s.open);
   const detail = useData((s) => s.detail);
+  const paneTab = useUI((s) => s.paneTab);
   if (!open) {
     return (
       <p className="m-auto text-muted-foreground text-sm">Nothing selected. J picks the first.</p>
@@ -24,6 +27,8 @@ export function QueuePane() {
   if (!detail || !same(detail, open)) {
     return <p className="m-auto text-muted-foreground text-sm">Loading…</p>;
   }
+  const tabs = paneTabsFor(detail);
+  const current = tabs.includes(paneTab) ? paneTab : "triage";
   const kind = detail.rogue ? "rogue PR" : detail.kind === "pr" ? "PR" : "issue";
   return (
     <section className="flex min-w-0 flex-1 flex-col">
@@ -42,8 +47,9 @@ export function QueuePane() {
           </div>
         )}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto border-border border-t">
-        <PaneBody detail={detail} />
+      <PaneTabs detail={detail} tabs={tabs} current={current} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <PaneBody key={current} detail={detail} tab={current} />
       </div>
       <footer className="border-border border-t bg-card px-6 py-3">
         <RowActions detail={detail} />
@@ -52,15 +58,74 @@ export function QueuePane() {
   );
 }
 
-/**
- * Everything about the thread in one scroll (docs/specs/2026-12-30-thread-flow-design.md §5):
- * BMO's read, the bug checks, the PR reviews, the suggestions, then the conversation.
- */
-function PaneBody({ detail }: { detail: Detail }) {
+const TAB_LABELS: Record<PaneTab, string> = {
+  triage: "Triage",
+  checks: "Checks",
+  conversation: "Conversation",
+  activity: "Activity",
+};
+
+/** The pane's tab strip; [ and ] step through it. */
+function PaneTabs({
+  detail,
+  tabs,
+  current,
+}: {
+  detail: Detail;
+  tabs: PaneTab[];
+  current: PaneTab;
+}) {
+  const flagged = checksFlagged(detail);
+  return (
+    <div className="flex gap-5 border-border border-b px-6 text-sm" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t}
+          type="button"
+          role="tab"
+          aria-selected={current === t}
+          onClick={() => useUI.setState({ paneTab: t })}
+          className={cn(
+            "-mb-px flex items-center gap-1.5 border-b-2 pb-2 font-medium",
+            current === t
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {TAB_LABELS[t]}
+          {t === "checks" && flagged && (
+            <span className="size-1.5 rounded-full bg-attention" title="A check came back no" />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The open tab's contents (docs/specs/2026-12-30-thread-flow-design.md §5). */
+function PaneBody({ detail, tab }: { detail: Detail; tab: PaneTab }) {
   const a = detail.assessment;
-  const hasPRs = (detail.prDetails ?? []).length > 0;
   return (
     <div className="flex max-w-3xl flex-col gap-6 px-6 py-5 text-sm">
+      {tab === "triage" && <TriageBody detail={detail} />}
+      {tab === "checks" && a && (
+        <>
+          <BugChecks a={a} detail={detail} />
+          <PRReviews a={a} detail={detail} />
+        </>
+      )}
+      {tab === "conversation" &&
+        (detail.issue ? <IssueTab detail={detail} /> : <StoryTab detail={detail} />)}
+      {tab === "activity" && <ActivityBody detail={detail} />}
+    </div>
+  );
+}
+
+/** What BMO read and what it suggests: everything needed to approve or skip. */
+function TriageBody({ detail }: { detail: Detail }) {
+  const a = detail.assessment;
+  return (
+    <>
       {!a ? (
         <p className="text-muted-foreground">BMO is reading this thread.</p>
       ) : a.outcome !== "ok" ? (
@@ -91,34 +156,43 @@ function PaneBody({ detail }: { detail: Detail }) {
             <span className="text-muted-foreground">Next step: </span>
             {a.nextStep}
           </p>
-          <BugChecks a={a} detail={detail} />
-          <PRReviews a={a} detail={detail} />
         </>
       )}
       <Suggestions detail={detail} />
       <AlreadyDid sends={detail.sends ?? []} />
-      <section className="flex flex-col gap-3">
-        <h2 className="font-semibold">Conversation</h2>
-        {detail.issue ? <IssueTab detail={detail} /> : <StoryTab detail={detail} />}
-      </section>
-      <div className="flex flex-col gap-2 border-border border-t pt-3">
-        {detail.issue && <More title="Timeline">{<StoryTab detail={detail} />}</More>}
-        {hasPRs && <More title="PR changes">{<ChangesTab detail={detail} />}</More>}
-        <More title="People">{<PeopleTab detail={detail} />}</More>
-        {a && <ModelFooter a={a} />}
-      </div>
-    </div>
+    </>
   );
 }
 
-function More({ title, children }: { title: string; children: ReactNode }) {
+/** Reference material: the timeline, the diffs, the people and what the model saw. */
+function ActivityBody({ detail }: { detail: Detail }) {
+  const a = detail.assessment;
   return (
-    <details className="group">
-      <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
-        {title}
-      </summary>
-      <div className="pt-3">{children}</div>
-    </details>
+    <>
+      {detail.issue && (
+        <Block title="Timeline">
+          <StoryTab detail={detail} />
+        </Block>
+      )}
+      {(detail.prDetails ?? []).length > 0 && (
+        <Block title="PR changes">
+          <ChangesTab detail={detail} />
+        </Block>
+      )}
+      <Block title="People">
+        <PeopleTab detail={detail} />
+      </Block>
+      {a && <ModelFooter a={a} />}
+    </>
+  );
+}
+
+function Block({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">{title}</h2>
+      {children}
+    </section>
   );
 }
 

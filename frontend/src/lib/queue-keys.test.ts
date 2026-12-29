@@ -14,6 +14,9 @@ describe("queueKey", () => {
   it.each([
     ["j moves down", press("j"), idle, { kind: "move", delta: 1 }],
     ["k moves up", press("k"), idle, { kind: "move", delta: -1 }],
+    ["] is the next tab", press("]"), idle, { kind: "tab", delta: 1 }],
+    ["[ is the previous tab", press("["), idle, { kind: "tab", delta: -1 }],
+    ["typing ] is text", press("]", { typing: true }), idle, null],
     ["down arrow", press("ArrowDown"), idle, { kind: "move", delta: 1 }],
     ["space passes", press(" "), idle, null],
     ["enter passes", press("Enter"), idle, null],

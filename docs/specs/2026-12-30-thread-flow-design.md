@@ -76,16 +76,22 @@ it isn't queued again until it changes.
 
 ## 5. The queue's right pane
 
-One scroll, top to bottom, with the action bar pinned below:
+Four tabs between the fixed header and the pinned action bar. A new thread opens on
+Triage; `[` and `]` step through the tabs.
 
-1. **Summary** (quick read or deep look, effort), **Where it stands** and the next step.
-2. **Bug checks** (bugs only): Steps ✓ / missing what · Reproducible yes / no /
-   unclear with the quoted code, or "deep look running…" · Will fix.
-3. **PRs**, the review-first one on top and marked: *Does* · *Check yourself*.
-4. **Suggestions** with their ticks, as in the Triage tab.
-5. **The conversation**: the issue and its replies, or the timeline for a PR with no issue.
-6. Folded sections for the **Timeline**, **PR changes** and **People**, and what the
+1. **Triage**: the summary (quick read or deep look, effort), **Where it stands**, the
+   next step, the **Suggestions** with their ticks and what was already done.
+   Everything needed to approve or skip.
+2. **Checks** (only once BMO wrote some): the **Bug checks** (Steps ✓ / missing what ·
+   Reproducible yes / no / unclear with the quoted code, or "deep look running…" ·
+   Will fix) and the **PRs**, the review-first one on top and marked: *Does* ·
+   *Check yourself*. An amber dot on the tab when a bug check came back no.
+3. **Conversation**: the issue and its replies, or the timeline for a PR with no issue.
+4. **Activity**: the **Timeline**, the **PR changes**, the **People** and what the
    model saw.
+
+Ticking (1–9) and editing a reply (E) switch to Triage, so they are never blind.
+(The first build had one scroll with folded sections; its blocks ran together.)
 
 The board's card sheet keeps its tabs and shows the same new blocks in Triage.
 

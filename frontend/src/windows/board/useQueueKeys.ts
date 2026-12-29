@@ -1,5 +1,6 @@
 import { Browser } from "@wailsio/runtime";
 import { useEffect } from "react";
+import { paneTabsFor, stepTab } from "@/lib/pane-tabs";
 import { editableText } from "@/lib/proposals";
 import { type QueueAction, queueKey } from "@/lib/queue-keys";
 import {
@@ -49,6 +50,9 @@ function run(a: QueueAction): void {
     case "move":
       moveCursor(a.delta);
       return;
+    case "tab":
+      if (detail) useUI.setState({ paneTab: stepTab(paneTabsFor(detail), ui.paneTab, a.delta) });
+      return;
     case "back":
       if (ui.help) useUI.setState({ help: false });
       else useUI.setState({ hinting: false, editing: null });
@@ -58,7 +62,12 @@ function run(a: QueueAction): void {
       return;
     case "tick": {
       const p = openSuggestions(detail).filter((s) => s.decision === "pending")[a.n - 1];
-      if (p) useUI.setState((s) => ({ unticked: { ...s.unticked, [p.id]: !s.unticked[p.id] } }));
+      // Ticking shows the suggestions, so the tick is never blind.
+      if (p)
+        useUI.setState((s) => ({
+          unticked: { ...s.unticked, [p.id]: !s.unticked[p.id] },
+          paneTab: "triage",
+        }));
       return;
     }
     case "approve":
@@ -69,7 +78,8 @@ function run(a: QueueAction): void {
         (s) => s.decision === "pending" && editableText(s.edited ?? s.action),
       );
       const text = p && editableText(p.edited ?? p.action);
-      if (p && text) useUI.setState({ editing: p.id, draft: text.value });
+      // The reply is edited where the suggestions are.
+      if (p && text) useUI.setState({ editing: p.id, draft: text.value, paneTab: "triage" });
       else useUI.setState({ notice: "No reply to edit here." });
       return;
     }

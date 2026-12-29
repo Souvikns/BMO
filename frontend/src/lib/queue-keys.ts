@@ -2,6 +2,7 @@
 export type QueueAction =
   | { kind: "move"; delta: number }
   | { kind: "tick"; n: number }
+  | { kind: "tab"; delta: number }
   | {
       kind:
         | "back"
@@ -37,6 +38,8 @@ const letters: Record<string, QueueAction> = {
   k: { kind: "move", delta: -1 },
   ArrowDown: { kind: "move", delta: 1 },
   ArrowUp: { kind: "move", delta: -1 },
+  "[": { kind: "tab", delta: -1 },
+  "]": { kind: "tab", delta: 1 },
   a: { kind: "approve" },
   e: { kind: "edit" },
   s: { kind: "skip" },
@@ -65,6 +68,7 @@ export function queueKey(k: KeyPress, m: QueueMode): QueueAction | null {
 /** The keys, for the ? overlay. */
 export const KEY_HELP: [string, string][] = [
   ["J / K, ↓ / ↑", "Next / previous"],
+  ["[ / ]", "Previous / next tab"],
   ["Esc", "Close · cancel · clear the search"],
   ["1–9", "Tick or untick a suggestion"],
   ["A", "Approve the ticked suggestions"],

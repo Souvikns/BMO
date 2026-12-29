@@ -40,6 +40,7 @@ keyboard.
 | Key | Does |
 | --- | --- |
 | `J` / `K`, `↓` / `↑` | next / previous |
+| `[` / `]` | previous / next tab in the right pane |
 | `Esc` | close the keys, cancel an edit or hint, or clear the search |
 | `1`–`9` | tick or untick that suggestion |
 | `A` | approve the ticked suggestions |
