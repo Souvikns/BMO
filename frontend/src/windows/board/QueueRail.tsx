@@ -31,25 +31,29 @@ const EFFORT_ICONS: Record<string, LucideIcon> = {
 export function QueueRail({ shown, groups }: { shown: QueueItem[]; groups: Section[] }) {
   const open = useUI((s) => s.open);
   return (
-    <nav className="flex w-[360px] shrink-0 flex-col border-border border-r bg-muted/30">
+    <nav className="flex w-[360px] shrink-0 flex-col border-border border-r bg-background">
       <p className="border-border border-b px-4 py-2 text-muted-foreground text-xs">
         {progress(shown, open)}
       </p>
       <div className="min-h-0 flex-1 overflow-y-auto pb-2">
         {groups.map((g) => {
           const Icon = EFFORT_ICONS[g.id] ?? Inbox;
+          const look = effortLook(g.id);
           return (
-            <section key={g.id} aria-label={g.label}>
-              <h2
-                className={cn(
-                  "sticky top-0 z-10 flex items-center gap-1.5 bg-muted/90 px-4 pt-3 pb-1 font-semibold text-[11px] uppercase tracking-wide backdrop-blur",
-                  effortLook(g.id).text,
-                )}
-              >
-                <Icon className="size-3.5" />
-                {g.label}
-                <span className="font-normal text-muted-foreground tabular-nums">
-                  {g.items.length}
+            <section key={g.id} aria-label={g.label} className="mt-3 first:mt-0">
+              <h2 className="sticky top-0 z-10 bg-background px-2 pt-2 pb-1.5">
+                <span
+                  className={cn(
+                    "flex items-center gap-2 rounded-md border-current border-l-4 px-2.5 py-1.5 font-semibold text-xs uppercase tracking-wide",
+                    look.tint,
+                    look.text,
+                  )}
+                >
+                  <Icon className="size-4" />
+                  {g.label}
+                  <span className="ml-auto rounded-full bg-background px-2 py-0.5 font-medium text-[11px] tabular-nums">
+                    {g.items.length}
+                  </span>
                 </span>
               </h2>
               <ul>
@@ -78,7 +82,7 @@ function RailRow({ item }: { item: QueueItem }) {
   const changed = item.reading === "reading" && item.group !== "unread";
   const prs = (item.prs ?? []).length;
   return (
-    <li ref={ref} className="px-2">
+    <li ref={ref} className="scroll-mt-14 px-2">
       <button
         type="button"
         onClick={() => select(item)}
