@@ -60,3 +60,13 @@ UPDATE proposals SET decision = 'pending', decided_at = NULL WHERE id = ?;
 -- A thread's sends, newest first, leaving out ones cancelled in the buffer.
 SELECT * FROM sends WHERE repo = ? AND anchor = ? AND state != 'cancelled'
 ORDER BY id DESC LIMIT 50;
+
+-- name: ListStagedProposals :many
+-- Approved changes waiting for Send all (docs/specs/2026-12-30-approve-review-design.md, section 2):
+-- a kind BMO sends (executor.Sends) with no send that is live or done.
+SELECT p.id, p.action, p.edited, a.repo, a.anchor, a.fingerprint, a.stale
+FROM proposals p JOIN assessments a ON a.id = p.assessment_id
+WHERE p.decision IN ('approved', 'edited')
+  AND json_extract(p.action, '$.kind') IN ('label', 'comment', 'close')
+  AND NOT EXISTS (SELECT 1 FROM sends s WHERE s.proposal_id = p.id AND s.state NOT IN ('cancelled', 'undone'))
+ORDER BY a.repo, a.anchor, p.seq;

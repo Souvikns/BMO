@@ -21,7 +21,7 @@ const (
 
 var (
 	verdictKinds = []VerdictKind{ValidBug, WorksAsIntended, Duplicate, AlreadyFixed, NeedsInfo, FeatureRequest, Question}
-	purposes     = []string{"request_info", "nudge", "point_to_fix", "duplicate", "answer"}
+	purposes     = []string{"request_info", "nudge", "point_to_fix", "duplicate", "answer", PurposeAsk}
 	closeReasons = []string{"completed", "not_planned", "duplicate"}
 	sources      = []string{"code", "thread", "docs"}
 	reports      = []Report{ReportBug, ReportFeature, ReportQuestion, ReportDocs, ReportOther}
@@ -67,7 +67,7 @@ func validate(a Assessment, in Input) error {
 	required("next_step", a.NextStep, maxSentence)
 	required("note", a.Note, maxNote)
 	errs = append(errs, validateEffort(a.Effort), validateRuleMatches(a.RuleMatches, in))
-	errs = append(errs, validateReport(a, in))
+	errs = append(errs, validateReport(a, in), validateFlow(a, in))
 	if in.Pass != Quick || a.Report != ReportBug {
 		errs = append(errs, validateVerdict(a.Verdict, in))
 	}

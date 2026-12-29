@@ -168,14 +168,38 @@ func TestSuggestionsAndDecisions(t *testing.T) {
 	if err := b.Decide(ctx, id, store.DecisionApproved, nil); err != nil {
 		t.Fatal(err)
 	}
+	// Approved: staged for Send all, still in the queue, nothing queued.
 	d, _ = b.Thread(ctx, repo, 1840)
-	if pv := d.Assessment.Proposals[0]; !pv.Sendable || pv.Send == nil || pv.Send.State != store.SendQueued {
+	if pv := d.Assessment.Proposals[0]; !pv.Sendable || pv.Send != nil {
 		t.Errorf("approved = %+v", pv)
+	}
+	if c := cardsByAnchor(t, b)[1840]; c.Staged != 1 || c.Pending != 0 || c.Column != board.Decision {
+		t.Errorf("staged card = %+v", c)
+	}
+	q, _ := b.Queue(ctx)
+	if !slices.ContainsFunc(q, func(it QueueItem) bool { return it.Anchor == 1840 && it.Staged == 1 }) {
+		t.Errorf("a thread with staged changes left the queue: %+v", q)
+	}
+	staged, err := b.Staged(ctx)
+	if err != nil || len(staged) != 1 || staged[0].Anchor != 1840 || staged[0].Stale ||
+		len(staged[0].Changes) != 1 || staged[0].Changes[0].Action.Draft != "Which version?" {
+		t.Fatalf("staged = %+v, %v", staged, err)
+	}
+
+	if n, err := b.SendApproved(ctx, []int64{id}); err != nil || n != 1 {
+		t.Fatalf("SendApproved = %d, %v", n, err)
+	}
+	d, _ = b.Thread(ctx, repo, 1840)
+	if pv := d.Assessment.Proposals[0]; pv.Send == nil || pv.Send.State != store.SendQueued {
+		t.Errorf("sent = %+v", pv)
 	}
 	if len(d.Sends) != 1 || d.Sends[0].ProposalID != id {
 		t.Errorf("sends = %+v", d.Sends)
 	}
-	// Approved, nothing else pending: the card moves on by itself.
+	if staged, _ := b.Staged(ctx); len(staged) != 0 {
+		t.Errorf("staged after Send all = %+v", staged)
+	}
+	// Sent, nothing else pending: the card moves on by itself.
 	if c := cardsByAnchor(t, b)[1840]; c.Column != board.Waiting || c.Pending != 0 {
 		t.Errorf("after approving: %+v", c)
 	}

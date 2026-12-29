@@ -64,6 +64,7 @@ type Overview struct {
 // PRLine is a linked PR as a card shows it.
 type PRLine struct {
 	Number    int    `json:"number"`
+	Title     string `json:"title"`
 	Author    string `json:"author"`
 	Draft     bool   `json:"draft"`
 	CI        string `json:"ci"`
@@ -99,6 +100,7 @@ type Card struct {
 	Effort        *proposal.Effort `json:"effort"`
 	NeedsDecision bool             `json:"needsDecision"`
 	Pending       int              `json:"pending"` // suggestions waiting for you
+	Staged        int              `json:"staged"`  // approved changes waiting for Send all
 	Stalled       bool             `json:"stalled"`
 	IdleDays      int              `json:"idleDays"`
 	Waiting       *thread.Waiting  `json:"waiting"`      // someone waiting on a maintainer

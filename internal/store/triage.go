@@ -80,7 +80,8 @@ type TriageMark struct {
 
 // SaveAssessment records a model run and, when it succeeded, its proposals.
 // Any run that didn't fail makes the thread's earlier pending proposals
-// stale. When the thread hasn't changed since the last assessment (a deep
+// stale, and so are changes approved but not yet sent on a version of the
+// thread that has since changed. When the thread hasn't changed since the last assessment (a deep
 // pass after a quick one), proposals already decided move to the new
 // assessment and keep their decision; new actions that repeat them are
 // dropped. A non-empty state moves the thread to that state.
@@ -104,6 +105,10 @@ func (s *Store) SaveAssessment(ctx context.Context, a Assessment, state string) 
 			return 0, fmt.Errorf("save assessment of %s#%d: %w", a.Repo, a.Anchor, err)
 		}
 		if err := q.StalePendingProposals(ctx, StalePendingProposalsParams{Repo: a.Repo, Anchor: anchor}); err != nil {
+			return 0, fmt.Errorf("save assessment of %s#%d: %w", a.Repo, a.Anchor, err)
+		}
+		err := q.StaleStagedProposals(ctx, StaleStagedProposalsParams{Repo: a.Repo, Anchor: anchor, Fingerprint: a.Fingerprint})
+		if err != nil {
 			return 0, fmt.Errorf("save assessment of %s#%d: %w", a.Repo, a.Anchor, err)
 		}
 	}

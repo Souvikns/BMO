@@ -69,9 +69,10 @@ func Sends(k proposal.ActionKind) bool {
 }
 
 // Decide records the maintainer's decision on a proposal. Approving (or
-// editing) an action BMO sends queues it behind the buffer; a later decision
-// inside the buffer takes it back. Pending on an action already sent undoes
-// it on GitHub.
+// editing) stages it: nothing is queued until SendApproved
+// (docs/specs/2026-12-30-approve-review-design.md). A later decision inside
+// the buffer takes a queued send back; pending on an action already sent
+// undoes it on GitHub.
 func (e *Executor) Decide(ctx context.Context, proposalID int64, decision string, edited *proposal.Action) error {
 	if decision == store.DecisionPending {
 		last, ok, err := e.store.LatestSend(ctx, proposalID)
@@ -82,19 +83,25 @@ func (e *Executor) Decide(ctx context.Context, proposalID int64, decision string
 			return e.Undo(ctx, last.ID)
 		}
 	}
-	p, err := e.store.ProposalToSend(ctx, proposalID)
-	if err != nil {
-		return err
-	}
-	now, sendAt := e.clock.Now(), time.Time{}
-	if (decision == store.DecisionApproved || decision == store.DecisionEdited) && Sends(p.Action.Kind) {
-		sendAt = now.Add(Buffer)
-	}
-	if err := e.store.DecideProposal(ctx, proposalID, decision, edited, now, sendAt); err != nil {
+	if err := e.store.DecideProposal(ctx, proposalID, decision, edited, e.clock.Now(), time.Time{}); err != nil {
 		return err
 	}
 	e.wake()
 	return nil
+}
+
+// SendApproved queues the staged changes in ids behind the send buffer and
+// reports how many it queued; changed threads' and already queued ones are
+// skipped.
+func (e *Executor) SendApproved(ctx context.Context, ids []int64) (int, error) {
+	now := e.clock.Now()
+	n, err := e.store.QueueStaged(ctx, ids, now, now.Add(Buffer))
+	if err != nil {
+		return 0, err
+	}
+	e.wake()
+	e.onChange()
+	return n, nil
 }
 
 // Retry sends a failed action again, after the buffer.

@@ -93,11 +93,11 @@ func (fakeGather) Thread(_ context.Context, t thread.Thread, o gather.Options) (
 const (
 	quickModel = "q"
 	deepModel  = "d"
-	okReply    = `{"summary":"s","verdict":{"kind":"valid_bug","confidence":0.9,"evidence":[]},
+	okReply    = `{"summary":"s","standing":"st","bug":{"steps":"complete","reproducible":"unclear","why":"w","evidence":[],"will_fix":"not_said"},"verdict":{"kind":"valid_bug","confidence":0.9,"evidence":[]},
 	"blocker":"b","next_step":"n","note":"a card note","effort":{"level":"2m","why":"w"},"needs_decision":false,"rule_matches":[],"actions":[{"kind":"comment","target":1,"purpose":"nudge","draft":"Any update?","reason":"r"}]}`
-	quickReply = `{"report":"feature","summary":"s","verdict":{"kind":"feature_request","confidence":0.9,"evidence":[]},
+	quickReply = `{"report":"feature","summary":"s","standing":"st","verdict":{"kind":"feature_request","confidence":0.9,"evidence":[]},
 	"blocker":"b","next_step":"n","note":"a card note","effort":{"level":"2m","why":"w"},"needs_decision":false,"rule_matches":[],"actions":[{"kind":"comment","target":1,"purpose":"answer","draft":"See the docs.","reason":"r"}]}`
-	quickBugReply = `{"report":"bug","summary":"s","verdict":null,"blocker":"b","next_step":"n","note":"a card note","effort":{"level":"2m","why":"w"},"needs_decision":false,"rule_matches":[],"actions":[]}`
+	quickBugReply = `{"report":"bug","summary":"s","standing":"st","verdict":null,"bug":{"steps":"complete","reproducible":"unclear","why":"w","evidence":[],"will_fix":"not_said"},"blocker":"b","next_step":"n","note":"a card note","effort":{"level":"2m","why":"w"},"needs_decision":false,"rule_matches":[],"actions":[]}`
 )
 
 // scriptedEngine answers per model (quick or deep) and counts calls.
@@ -179,9 +179,9 @@ func latest(t *testing.T, st *store.Store, n int) (store.Assessment, bool) {
 	return a, ok
 }
 
-func TestSyncRunsOnlyTheQuickPass(t *testing.T) {
+func TestSyncQueuesDeepLooksForBugsAndPRs(t *testing.T) {
 	ctx := context.Background()
-	eng := twoPass(quickBugReply) // even bug reports wait for the maintainer
+	eng := twoPass(quickBugReply)
 	p, st, src := triageSetup(t, TriageConfig{}, eng)
 	if err := p.triageRepo(ctx, src, repo); err != nil {
 		t.Fatal(err)
@@ -193,12 +193,21 @@ func TestSyncRunsOnlyTheQuickPass(t *testing.T) {
 	if a.Pass != proposal.Quick || a.Result.Report != proposal.ReportBug || a.NoCode != "" {
 		t.Errorf("#1900 = %+v", a)
 	}
-	if s := p.Status(); s.QuickTotal != 0 || s.Triaging != "" || s.DeepQueued != 0 {
+	// The sync only queues the deep looks; the deep worker runs them.
+	if s := p.Status(); s.QuickTotal != 0 || s.Triaging != "" || s.DeepQueued != 2 || !p.DeepRequested(repo, 1900) {
 		t.Errorf("status after the pass = %+v", s)
 	}
-	// Nothing changed: no more calls.
-	if err := p.triageRepo(ctx, src, repo); err != nil || eng.calls.Load() != 2 {
-		t.Errorf("unchanged pass: err = %v, calls = %d", err, eng.calls.Load())
+	// Nothing changed: no more calls, and nothing queued twice.
+	if err := p.triageRepo(ctx, src, repo); err != nil || eng.calls.Load() != 2 || p.Status().DeepQueued != 2 {
+		t.Errorf("unchanged pass: err = %v, calls = %d, queued = %d", err, eng.calls.Load(), p.Status().DeepQueued)
+	}
+	p.runDeepRequests(ctx)
+	if d := eng.callsFor(deepModel); d != 2 {
+		t.Fatalf("deep calls = %d, want 2", d)
+	}
+	// Once deep, a thread isn't queued again until it changes.
+	if err := p.triageRepo(ctx, src, repo); err != nil || p.Status().DeepQueued != 0 {
+		t.Errorf("after the deep looks: err = %v, queued = %d", err, p.Status().DeepQueued)
 	}
 }
 
@@ -256,7 +265,7 @@ func TestQuickDailyCap(t *testing.T) {
 	}
 }
 
-func TestDeepLookRunsOnlyWhenAsked(t *testing.T) {
+func TestDeepLooksRunWithinTheCap(t *testing.T) {
 	ctx := context.Background()
 	eng := twoPass(quickReply)
 	p, st, src := triageSetup(t, TriageConfig{DeepCap: 1}, eng)

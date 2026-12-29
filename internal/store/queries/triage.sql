@@ -68,3 +68,14 @@ UNION
 SELECT DISTINCT author AS login FROM items
 WHERE items.repo = ? AND author_is_bot = 0 AND author_association IN ('OWNER', 'MEMBER', 'COLLABORATOR')
 ORDER BY login;
+
+-- name: StaleStagedProposals :exec
+-- Approved changes still waiting for Send all, made on an older version of the
+-- thread: the approval no longer holds (CLAUDE.md rule 7).
+UPDATE proposals SET decision = 'stale'
+WHERE decision IN ('approved', 'edited')
+  AND json_extract(action, '$.kind') IN ('label', 'comment', 'close')
+  AND NOT EXISTS (SELECT 1 FROM sends s WHERE s.proposal_id = proposals.id AND s.state NOT IN ('cancelled', 'undone'))
+  AND assessment_id IN (
+    SELECT a.id FROM assessments a WHERE a.repo = sqlc.arg(repo) AND a.anchor = sqlc.arg(anchor) AND a.fingerprint != sqlc.arg(fingerprint)
+  );

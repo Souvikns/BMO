@@ -17,6 +17,7 @@ func quickFixture() Input {
 const quickJSON = `{
   "report": "feature",
   "summary": "The reporter asks for a --watch flag on validate.",
+  "standing": "Opened today; nobody has replied.",
   "verdict": {"kind": "feature_request", "confidence": 0.8,
     "evidence": [{"source": "thread", "ref": "#1842", "quote": "Running validate throws ENOENT"}]},
   "blocker": "Nobody has agreed on the design.",
@@ -45,7 +46,7 @@ func TestQuickPassAcceptsAThreadOnlyAssessment(t *testing.T) {
 func TestQuickPassLeavesABugsVerdictToTheDeepPass(t *testing.T) {
 	text := strings.Replace(quickJSON, `"report": "feature"`, `"report": "bug"`, 1)
 	start, end := strings.Index(text, `"verdict"`), strings.Index(text, `"blocker"`)
-	text = text[:start] + `"verdict": null, ` + text[end:]
+	text = text[:start] + `"verdict": null, "bug": ` + reproUnclear + `, ` + text[end:]
 	if _, err := decode(text, quickFixture()); err != nil {
 		t.Fatal(err)
 	}

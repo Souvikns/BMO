@@ -39,6 +39,12 @@
   --attention-soft: #fdf3ea;
   --passing: #2e7d32; /* a passing check */
   --pending: #a16207; /* checks still running */
+
+  /* How long it takes you, quick to big */
+  --effort-2m: #059669;
+  --effort-15m: #0284c7;
+  --effort-1h: #7c3aed;
+  --effort-big: #475569;
 }
 
 @theme inline {
@@ -69,6 +75,10 @@
   --color-attention-soft: var(--attention-soft);
   --color-passing: var(--passing);
   --color-pending: var(--pending);
+  --color-effort-2m: var(--effort-2m);
+  --color-effort-15m: var(--effort-15m);
+  --color-effort-1h: var(--effort-1h);
+  --color-effort-big: var(--effort-big);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);

@@ -408,6 +408,29 @@ func (q *Queries) StalePendingProposals(ctx context.Context, arg StalePendingPro
 	return err
 }
 
+const staleStagedProposals = `-- name: StaleStagedProposals :exec
+UPDATE proposals SET decision = 'stale'
+WHERE decision IN ('approved', 'edited')
+  AND json_extract(action, '$.kind') IN ('label', 'comment', 'close')
+  AND NOT EXISTS (SELECT 1 FROM sends s WHERE s.proposal_id = proposals.id AND s.state NOT IN ('cancelled', 'undone'))
+  AND assessment_id IN (
+    SELECT a.id FROM assessments a WHERE a.repo = ?1 AND a.anchor = ?2 AND a.fingerprint != ?3
+  )
+`
+
+type StaleStagedProposalsParams struct {
+	Repo        string
+	Anchor      int64
+	Fingerprint string
+}
+
+// Approved changes still waiting for Send all, made on an older version of the
+// thread: the approval no longer holds (CLAUDE.md rule 7).
+func (q *Queries) StaleStagedProposals(ctx context.Context, arg StaleStagedProposalsParams) error {
+	_, err := q.db.ExecContext(ctx, staleStagedProposals, arg.Repo, arg.Anchor, arg.Fingerprint)
+	return err
+}
+
 const staleThreadAssessments = `-- name: StaleThreadAssessments :exec
 UPDATE assessments SET stale = 1 WHERE repo = ? AND anchor = ? AND stale = 0
 `

@@ -285,6 +285,58 @@ func (q *Queries) ListDueSends(ctx context.Context, sendAt time.Time) ([]SendRow
 	return items, nil
 }
 
+const listStagedProposals = `-- name: ListStagedProposals :many
+SELECT p.id, p.action, p.edited, a.repo, a.anchor, a.fingerprint, a.stale
+FROM proposals p JOIN assessments a ON a.id = p.assessment_id
+WHERE p.decision IN ('approved', 'edited')
+  AND json_extract(p.action, '$.kind') IN ('label', 'comment', 'close')
+  AND NOT EXISTS (SELECT 1 FROM sends s WHERE s.proposal_id = p.id AND s.state NOT IN ('cancelled', 'undone'))
+ORDER BY a.repo, a.anchor, p.seq
+`
+
+type ListStagedProposalsRow struct {
+	ID          int64
+	Action      string
+	Edited      string
+	Repo        string
+	Anchor      int64
+	Fingerprint string
+	Stale       bool
+}
+
+// Approved changes waiting for Send all (docs/specs/2026-12-30-approve-review-design.md, section 2):
+// a kind BMO sends (executor.Sends) with no send that is live or done.
+func (q *Queries) ListStagedProposals(ctx context.Context) ([]ListStagedProposalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listStagedProposals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStagedProposalsRow
+	for rows.Next() {
+		var i ListStagedProposalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Action,
+			&i.Edited,
+			&i.Repo,
+			&i.Anchor,
+			&i.Fingerprint,
+			&i.Stale,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listThreadSends = `-- name: ListThreadSends :many
 SELECT id, proposal_id, repo, anchor, target, "action", queued_at, send_at, state, receipt, error, sent_at, seen_at, undone_at FROM sends WHERE repo = ? AND anchor = ? AND state != 'cancelled'
 ORDER BY id DESC LIMIT 50

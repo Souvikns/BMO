@@ -309,6 +309,10 @@ pass; a bug report or a thread with an open PR shows "Deep look suggested", and
 the deep look runs when the maintainer presses `d` (or the button), on its own
 worker so it never holds up a sync. The 30-per-day deep cap stays as a backstop.
 
+**Changed again on 2026-12-30** (`2026-12-30-thread-flow-design.md` §4): after each
+quick pass, the threads that would show "Deep look suggested" are queued for a
+deep look by themselves, one at a time on the same worker, within the deep cap.
+
 As built:
 
 - Migration `00006_triage_passes.sql` adds `assessments.pass`; older rows are `deep`.

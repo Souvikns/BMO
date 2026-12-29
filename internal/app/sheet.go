@@ -58,29 +58,32 @@ type RuleMatchView struct {
 
 // AssessmentView is a thread's current assessment as the Triage tab shows it.
 type AssessmentView struct {
-	Pass          string            `json:"pass"`          // quick or deep
-	Report        string            `json:"report"`        // what the reporter claims, from a quick pass
-	DeepQueued    bool              `json:"deepQueued"`    // a deep look was asked for and hasn't run yet
-	DeepSuggested bool              `json:"deepSuggested"` // a bug report or open PR the quick pass can't settle
-	Outcome       string            `json:"outcome"`       // ok, unreadable or tool_use
-	CreatedAt     string            `json:"createdAt"`
-	Stale         bool              `json:"stale"`
-	Summary       string            `json:"summary"`
-	Verdict       *proposal.Verdict `json:"verdict"`
-	Blocker       string            `json:"blocker"`
-	NextStep      string            `json:"nextStep"`
-	Note          string            `json:"note"`
-	Effort        *proposal.Effort  `json:"effort"`
-	NeedsDecision bool              `json:"needsDecision"`
-	RuleMatches   []RuleMatchView   `json:"ruleMatches"`
-	Move          thread.Move       `json:"move"` // as it was when assessed
-	Proposals     []ProposalView    `json:"proposals"`
-	Model         string            `json:"model"`
-	Attempts      int               `json:"attempts"`
-	Cost          float64           `json:"cost"`
-	NoCode        string            `json:"noCode"`
-	CodeAt        string            `json:"codeAt"`
-	Prompt        string            `json:"prompt"`
+	Pass          string              `json:"pass"`          // quick or deep
+	Report        string              `json:"report"`        // what the reporter claims, from a quick pass
+	DeepQueued    bool                `json:"deepQueued"`    // a deep look was asked for and hasn't run yet
+	DeepSuggested bool                `json:"deepSuggested"` // a bug report or open PR the quick pass can't settle
+	Outcome       string              `json:"outcome"`       // ok, unreadable or tool_use
+	CreatedAt     string              `json:"createdAt"`
+	Stale         bool                `json:"stale"`
+	Summary       string              `json:"summary"`
+	Standing      string              `json:"standing"` // where things stand; "" in assessments from before it existed
+	Verdict       *proposal.Verdict   `json:"verdict"`
+	Bug           *proposal.Bug       `json:"bug"`
+	PRReviews     []proposal.PRReview `json:"prReviews"` // deep looks only
+	Blocker       string              `json:"blocker"`
+	NextStep      string              `json:"nextStep"`
+	Note          string              `json:"note"`
+	Effort        *proposal.Effort    `json:"effort"`
+	NeedsDecision bool                `json:"needsDecision"`
+	RuleMatches   []RuleMatchView     `json:"ruleMatches"`
+	Move          thread.Move         `json:"move"` // as it was when assessed
+	Proposals     []ProposalView      `json:"proposals"`
+	Model         string              `json:"model"`
+	Attempts      int                 `json:"attempts"`
+	Cost          float64             `json:"cost"`
+	NoCode        string              `json:"noCode"`
+	CodeAt        string              `json:"codeAt"`
+	Prompt        string              `json:"prompt"`
 }
 
 // Thread returns one card's sheet: members, story, people, checks, BMO's
@@ -104,7 +107,11 @@ func (b *Board) Thread(ctx context.Context, repo string, anchor int) (Detail, er
 			ruleColumns[repo+" "+r.Ref()] = r.Column
 		}
 	}
-	e, err := b.entry(ctx, t, closed, holds[t.Key()], ruleColumns, b.now())
+	staged, err := b.stagedIDs(ctx)
+	if err != nil {
+		return Detail{}, err
+	}
+	e, err := b.entry(ctx, t, closed, holds[t.Key()], ruleColumns, staged, b.now())
 	if err != nil {
 		return Detail{}, err
 	}
@@ -163,7 +170,7 @@ func (b *Board) assessment(ctx context.Context, t thread.Thread, rules []store.R
 		Pass: string(a.Pass), Report: string(r.Report),
 		DeepQueued: b.poller.DeepRequested(t.Repo, t.Anchor), DeepSuggested: poller.WantsDeep(t, mark),
 		Outcome: a.Outcome, CreatedAt: stamp(a.CreatedAt), Stale: a.Stale || a.Fingerprint != thread.Fingerprint(t),
-		Summary: r.Summary, Verdict: r.Verdict, Blocker: r.Blocker, NextStep: r.NextStep,
+		Summary: r.Summary, Standing: r.Standing, Verdict: r.Verdict, Bug: r.Bug, PRReviews: r.PRs, Blocker: r.Blocker, NextStep: r.NextStep,
 		Note: r.Note, Effort: r.Effort, NeedsDecision: r.NeedsDecision, RuleMatches: []RuleMatchView{},
 		Move: a.Move, Proposals: make([]ProposalView, 0, len(props)), Model: a.Model, Attempts: a.Attempts,
 		Cost: a.Cost, NoCode: a.NoCode, CodeAt: a.CodeAt, Prompt: a.Prompt,
@@ -193,8 +200,8 @@ func (b *Board) assessment(ctx context.Context, t thread.Thread, rules []store.R
 }
 
 // Decide records a decision on a suggestion: approved, edited (with the
-// edited action), rejected or pending. Approving queues a GitHub action
-// behind the 10-second send buffer; pending takes it back, or undoes it once sent.
+// edited action), rejected or pending. Approving stages a GitHub action for
+// Send all; pending takes it back, or undoes it once sent.
 func (b *Board) Decide(ctx context.Context, proposalID int64, decision string, edited *proposal.Action) error {
 	return b.executor.Decide(ctx, proposalID, decision, edited)
 }
