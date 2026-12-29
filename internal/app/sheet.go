@@ -107,7 +107,11 @@ func (b *Board) Thread(ctx context.Context, repo string, anchor int) (Detail, er
 			ruleColumns[repo+" "+r.Ref()] = r.Column
 		}
 	}
-	e, err := b.entry(ctx, t, closed, holds[t.Key()], ruleColumns, b.now())
+	staged, err := b.stagedIDs(ctx)
+	if err != nil {
+		return Detail{}, err
+	}
+	e, err := b.entry(ctx, t, closed, holds[t.Key()], ruleColumns, staged, b.now())
 	if err != nil {
 		return Detail{}, err
 	}
@@ -196,8 +200,8 @@ func (b *Board) assessment(ctx context.Context, t thread.Thread, rules []store.R
 }
 
 // Decide records a decision on a suggestion: approved, edited (with the
-// edited action), rejected or pending. Approving queues a GitHub action
-// behind the 10-second send buffer; pending takes it back, or undoes it once sent.
+// edited action), rejected or pending. Approving stages a GitHub action for
+// Send all; pending takes it back, or undoes it once sent.
 func (b *Board) Decide(ctx context.Context, proposalID int64, decision string, edited *proposal.Action) error {
 	return b.executor.Decide(ctx, proposalID, decision, edited)
 }

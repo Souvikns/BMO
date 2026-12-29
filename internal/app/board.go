@@ -100,6 +100,7 @@ type Card struct {
 	Effort        *proposal.Effort `json:"effort"`
 	NeedsDecision bool             `json:"needsDecision"`
 	Pending       int              `json:"pending"` // suggestions waiting for you
+	Staged        int              `json:"staged"`  // approved changes waiting for Send all
 	Stalled       bool             `json:"stalled"`
 	IdleDays      int              `json:"idleDays"`
 	Waiting       *thread.Waiting  `json:"waiting"`      // someone waiting on a maintainer

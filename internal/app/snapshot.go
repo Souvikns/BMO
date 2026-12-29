@@ -16,6 +16,7 @@ type entry struct {
 	f          board.Facts
 	assessment *store.Assessment // nil before the first one
 	dismissed  bool
+	staged     int // approved changes waiting for Send all, on the current assessment
 }
 
 // snapshot is the whole board's input, read once per load.
@@ -50,6 +51,10 @@ func (b *Board) snapshot(ctx context.Context) (snapshot, error) {
 			ruleColumns[r.Repo+" "+r.Ref()] = r.Column
 		}
 	}
+	staged, err := b.stagedIDs(ctx)
+	if err != nil {
+		return snapshot{}, err
+	}
 	now := b.now()
 	snap := snapshot{cols: cols, stale: map[string]board.Stale{}}
 	for _, repo := range repos {
@@ -61,7 +66,7 @@ func (b *Board) snapshot(ctx context.Context) (snapshot, error) {
 			return snapshot{}, err
 		}
 		add := func(t thread.Thread, closed bool) error {
-			e, err := b.entry(ctx, t, closed, holds[t.Key()], ruleColumns, now)
+			e, err := b.entry(ctx, t, closed, holds[t.Key()], ruleColumns, staged, now)
 			snap.entries = append(snap.entries, e)
 			return err
 		}
@@ -81,7 +86,7 @@ func (b *Board) snapshot(ctx context.Context) (snapshot, error) {
 
 // entry works out the placement facts of one thread.
 func (b *Board) entry(ctx context.Context, t thread.Thread, closed bool, hold store.BoardCard,
-	ruleColumns map[string]string, now time.Time) (entry, error) {
+	ruleColumns map[string]string, staged map[int64]bool, now time.Time) (entry, error) {
 	fp := thread.Fingerprint(t)
 	e := entry{f: board.Facts{
 		Thread: t, Closed: closed, Now: now, Move: thread.WhoseMove(t, now, b.stallAfter), Confidence: 1,
@@ -114,6 +119,9 @@ func (b *Board) entry(ctx context.Context, t thread.Thread, closed bool, hold st
 	if !f.Stale {
 		for _, p := range props {
 			switch k := p.Action.Kind; {
+			case staged[p.ID]:
+				// Not on GitHub yet, so not "you replied" either.
+				e.staged++
 			case p.Decision == store.DecisionPending && k != proposal.ActNote:
 				f.Pending++
 				f.PendingClose = f.PendingClose || k == proposal.ActClose
@@ -135,7 +143,7 @@ func (b *Board) card(e entry, cols []board.Column, stale board.Stale) Card {
 		AuthorKind: board.AuthorKind(lead), CreatedAt: stamp(lead.CreatedAt), LastActivity: stamp(thread.LastActivity(t)),
 		Labels: nonNil(lead.Labels), URL: lead.URL, PRs: []PRLine{}, Rogue: t.Rogue, Elsewhere: t.Elsewhere,
 		Closed: f.Closed, Column: place.Column, Why: place.Why, Suggest: place.Suggest, Moved: f.Dragged != "" && place.Column == f.Dragged,
-		NeedsDecision: f.NeedsDecision, Pending: f.Pending, Stalled: f.Move.Stalled, IdleDays: f.Move.IdleDays,
+		NeedsDecision: f.NeedsDecision, Pending: f.Pending, Staged: e.staged, Stalled: f.Move.Stalled, IdleDays: f.Move.IdleDays,
 		Waiting: thread.WaitingOnMaintainer(t), Views: board.Views(t),
 	}
 	if t.Issue != nil {
@@ -179,4 +187,17 @@ func nonNil[T any](s []T) []T {
 		return []T{}
 	}
 	return slices.Clip(s)
+}
+
+// stagedIDs returns the ids of every change waiting for Send all.
+func (b *Board) stagedIDs(ctx context.Context) (map[int64]bool, error) {
+	all, err := b.store.Staged(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[int64]bool, len(all))
+	for _, s := range all {
+		ids[s.ID] = true
+	}
+	return ids, nil
 }

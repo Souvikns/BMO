@@ -159,14 +159,23 @@ func (f *fixture) propose(t *testing.T, actions ...proposal.Action) []int64 {
 	return ids
 }
 
-// approve approves each proposal, then lets the send buffer run out and sends.
-func (f *fixture) approveAndSend(t *testing.T, ids ...int64) {
+// approve approves each proposal and sends them all, as Send all does.
+func (f *fixture) approve(t *testing.T, ids ...int64) {
 	t.Helper()
 	for _, id := range ids {
 		if err := f.ex.Decide(context.Background(), id, store.DecisionApproved, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if _, err := f.ex.SendApproved(context.Background(), ids); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// approveAndSend approves each proposal, then lets the send buffer run out and sends.
+func (f *fixture) approveAndSend(t *testing.T, ids ...int64) {
+	t.Helper()
+	f.approve(t, ids...)
 	f.clock.now = f.clock.now.Add(Buffer)
 	f.ex.sendDue(context.Background())
 }
@@ -223,9 +232,7 @@ func TestSendsEachKindToTheRightIssueOrPR(t *testing.T) {
 func TestNothingLeavesBeforeTheBufferRunsOut(t *testing.T) {
 	f := newFixture(t)
 	ids := f.propose(t, addBug)
-	if err := f.ex.Decide(context.Background(), ids[0], store.DecisionApproved, nil); err != nil {
-		t.Fatal(err)
-	}
+	f.approve(t, ids...)
 	f.clock.now = at.Add(Buffer - time.Second)
 	f.ex.sendDue(context.Background())
 	if len(f.gh.calls) != 0 {
@@ -248,6 +255,9 @@ func TestEditedTextIsWhatIsSent(t *testing.T) {
 	edited := askInfo
 	edited.Draft = "Which version of the CLI are you on?"
 	if err := f.ex.Decide(context.Background(), ids[0], store.DecisionEdited, &edited); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.ex.SendApproved(context.Background(), ids); err != nil {
 		t.Fatal(err)
 	}
 	f.clock.now = at.Add(Buffer)
@@ -312,9 +322,7 @@ func TestAChangedThreadIsNeverWrittenTo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFixture(t)
 			ids := f.propose(t, addBug)
-			if err := f.ex.Decide(context.Background(), ids[0], store.DecisionApproved, nil); err != nil {
-				t.Fatal(err)
-			}
+			f.approve(t, ids...)
 			tt.change(t, f)
 			f.clock.now = at.Add(Buffer)
 			f.ex.sendDue(context.Background())
@@ -403,13 +411,75 @@ func TestUndoReversesEachKind(t *testing.T) {
 func TestOnlyASentActionCanBeUndone(t *testing.T) {
 	f := newFixture(t)
 	ids := f.propose(t, addBug)
-	if err := f.ex.Decide(context.Background(), ids[0], store.DecisionApproved, nil); err != nil {
-		t.Fatal(err)
-	}
+	f.approve(t, ids...)
 	if err := f.ex.Undo(context.Background(), f.send(t, ids[0]).ID); err == nil {
 		t.Error("undid a queued send")
 	}
 	if len(f.gh.calls) != 0 {
 		t.Errorf("calls = %v", f.gh.calls)
+	}
+}
+
+// docs/specs/2026-12-30-approve-review-design.md: approving only stages; Send
+// all queues what it is given, behind the buffer.
+func TestApprovingWaitsForSendAll(t *testing.T) {
+	f := newFixture(t)
+	ids := f.propose(t, addBug, askInfo)
+	for _, id := range ids {
+		if err := f.ex.Decide(context.Background(), id, store.DecisionApproved, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.clock.now = at.Add(time.Hour)
+	f.ex.sendDue(context.Background())
+	if len(f.gh.calls) != 0 {
+		t.Fatalf("approving sent: %v", f.gh.calls)
+	}
+	for _, id := range ids {
+		if _, ok, _ := f.st.LatestSend(context.Background(), id); ok {
+			t.Fatalf("approving queued %d", id)
+		}
+	}
+
+	n, err := f.ex.SendApproved(context.Background(), ids[:1])
+	if err != nil || n != 1 {
+		t.Fatalf("SendApproved = %d, %v", n, err)
+	}
+	f.ex.sendDue(context.Background())
+	if len(f.gh.calls) != 0 {
+		t.Fatalf("sent inside the buffer: %v", f.gh.calls)
+	}
+	f.clock.now = f.clock.now.Add(Buffer)
+	f.ex.sendDue(context.Background())
+	if want := []string{"AddLabel 10 bug"}; !reflect.DeepEqual(f.gh.calls, want) {
+		t.Errorf("calls = %v, want %v", f.gh.calls, want)
+	}
+	if _, ok, _ := f.st.LatestSend(context.Background(), ids[1]); ok {
+		t.Error("a change not in Send all was queued")
+	}
+}
+
+// The store's staged query lists the kinds by name; it must match Sends.
+func TestStagedKindsAreTheSentKinds(t *testing.T) {
+	f := newFixture(t)
+	all := []proposal.Action{addBug, askInfo, closeDup, privNote, assignAmy, reviewByCo}
+	ids := f.propose(t, all...)
+	for _, id := range ids {
+		if err := f.ex.Decide(context.Background(), id, store.DecisionApproved, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, err := f.st.Staged(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[proposal.ActionKind]bool{}
+	for _, s := range st {
+		got[s.Action.Kind] = true
+	}
+	for _, a := range all {
+		if got[a.Kind] != Sends(a.Kind) {
+			t.Errorf("%s: staged %v, Sends %v", a.Kind, got[a.Kind], Sends(a.Kind))
+		}
 	}
 }

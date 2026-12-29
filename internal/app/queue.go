@@ -28,7 +28,8 @@ func (b *Board) Queue(ctx context.Context) ([]QueueItem, error) {
 			continue
 		}
 		c := b.card(e, snap.cols, snap.stale[e.f.Thread.Repo])
-		if g, in := board.QueueGroup(c.Column, effortOf(c), c.Pending); in {
+		// A thread with approved changes stays until they're sent.
+		if g, in := board.QueueGroup(c.Column, effortOf(c), c.Pending+c.Staged); in {
 			q = append(q, QueueItem{Card: c, Group: g})
 		}
 	}
