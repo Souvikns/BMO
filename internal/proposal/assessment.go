@@ -159,7 +159,10 @@ const (
 type Assessment struct {
 	Report        Report      `json:"report,omitempty"` // required in a quick pass
 	Summary       string      `json:"summary"`
-	Verdict       *Verdict    `json:"verdict"` // nil for a PR with no issue
+	Standing      string      `json:"standing"`      // where things stand: a recap when the thread has history
+	Verdict       *Verdict    `json:"verdict"`       // nil for a PR with no issue
+	Bug           *Bug        `json:"bug"`           // the bug checks; nil unless it's a bug report
+	PRs           []PRReview  `json:"prs,omitempty"` // a light review of each PR; deep pass only
 	Blocker       string      `json:"blocker"`
 	NextStep      string      `json:"next_step"`
 	Note          string      `json:"note"`           // one line for the board card

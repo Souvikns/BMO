@@ -93,11 +93,11 @@ func (fakeGather) Thread(_ context.Context, t thread.Thread, o gather.Options) (
 const (
 	quickModel = "q"
 	deepModel  = "d"
-	okReply    = `{"summary":"s","verdict":{"kind":"valid_bug","confidence":0.9,"evidence":[]},
+	okReply    = `{"summary":"s","standing":"st","bug":{"steps":"complete","reproducible":"unclear","why":"w","evidence":[],"will_fix":"not_said"},"verdict":{"kind":"valid_bug","confidence":0.9,"evidence":[]},
 	"blocker":"b","next_step":"n","note":"a card note","effort":{"level":"2m","why":"w"},"needs_decision":false,"rule_matches":[],"actions":[{"kind":"comment","target":1,"purpose":"nudge","draft":"Any update?","reason":"r"}]}`
-	quickReply = `{"report":"feature","summary":"s","verdict":{"kind":"feature_request","confidence":0.9,"evidence":[]},
+	quickReply = `{"report":"feature","summary":"s","standing":"st","verdict":{"kind":"feature_request","confidence":0.9,"evidence":[]},
 	"blocker":"b","next_step":"n","note":"a card note","effort":{"level":"2m","why":"w"},"needs_decision":false,"rule_matches":[],"actions":[{"kind":"comment","target":1,"purpose":"answer","draft":"See the docs.","reason":"r"}]}`
-	quickBugReply = `{"report":"bug","summary":"s","verdict":null,"blocker":"b","next_step":"n","note":"a card note","effort":{"level":"2m","why":"w"},"needs_decision":false,"rule_matches":[],"actions":[]}`
+	quickBugReply = `{"report":"bug","summary":"s","standing":"st","verdict":null,"bug":{"steps":"complete","reproducible":"unclear","why":"w","evidence":[],"will_fix":"not_said"},"blocker":"b","next_step":"n","note":"a card note","effort":{"level":"2m","why":"w"},"needs_decision":false,"rule_matches":[],"actions":[]}`
 )
 
 // scriptedEngine answers per model (quick or deep) and counts calls.

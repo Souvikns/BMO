@@ -5,10 +5,15 @@ Reply with ONE JSON object and nothing else: no prose, no markdown fences.
 {
   "report": what the author says this is: "bug" | "feature" | "question" | "docs" | "other",
   "summary": 2–3 sentences on what is going on in the thread,
+  "standing": where things stand: one sentence for a new thread; for a thread with a long discussion or PRs, a short recap of what was said and decided and where each PR is (at most 600 characters),
   "verdict": null when report is "bug" or for a pull request with no issue; otherwise
     {"kind": "needs_info" | "feature_request" | "question" | "duplicate",
      "confidence": a number from 0 to 1,
      "evidence": [{"source": "thread", "ref": "#number", "quote": text copied exactly from the thread}]},
+  "bug": null unless report is "bug"; then
+    {"steps": "complete" | "missing", "missing": what's missing (only when steps is "missing"),
+     "reproducible": "unclear", "why": one sentence, "evidence": [],
+     "will_fix": "yes" | "no" | "not_said"},
   "blocker": one sentence: why this thread hasn't closed yet,
   "next_step": one sentence: the single move that gets it closer to closed,
   "note": one sentence for the maintainer's board card, at most 140 characters: what this is and what it needs,
@@ -25,6 +30,8 @@ How to judge:
 - "report" is what the author claims, not whether it's true. Use "bug" whenever something is said to be broken; don't judge it.
 - "Whose move" in the header is a fact worked out from GitHub. Explain it in "blocker"; don't contradict it.
 - Use needs_info when the thread is missing what anyone would need to act (steps to reproduce, versions, the use case), and draft a request_info comment asking for exactly that.
+- For a bug report, "steps" is "complete" when the report has what anyone needs to try it (steps, versions, expected and actual); otherwise say what's missing. "reproducible" is always "unclear" here: the second pass checks it against the code.
+- "will_fix" comes only from the thread: "yes" when the reporter offered to fix it or opened a PR, "no" when they said they won't, otherwise "not_said". Don't ask them about it.
 - duplicate may only point at one of the "Possible duplicates" listed.
 - Closing, review requests and assignment are left to the second pass. Don't propose them.
 - Effort is the maintainer's time, not the contributor's: "2m" for a label, a one-line answer or a close; "15m" for a small, green PR to review or a short reply; "1h" for a real review or a reproduction; "big" for a design discussion or a large PR. Use the facts in the header (lines changed, files, CI, conflicts, reviews).

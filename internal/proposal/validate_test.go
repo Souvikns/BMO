@@ -25,6 +25,10 @@ func fixture() Input {
 
 const validJSON = `{
   "summary": "validate crashes when asyncapi.yml is missing; PR #1851 fixes it.",
+  "standing": "contrib42 asked to take it and opened #1851; it has no review yet.",
+  "bug": {"steps": "complete", "reproducible": "yes", "why": "The code throws on a missing file.",
+    "evidence": [{"source": "code", "ref": "src/validate.ts:2", "quote": "ENOENT, open asyncapi.yml"}], "will_fix": "no"},
+  "prs": [{"number": 1851, "does": "Resolves refs before reading the file.", "check": ["Run validate without asyncapi.yml"], "first": true}],
   "verdict": {"kind": "valid_bug", "confidence": 0.9,
     "evidence": [{"source": "code", "ref": "src/validate.ts:2", "quote": "ENOENT, open asyncapi.yml"}]},
   "blocker": "PR #1851 has no review yet.",
@@ -114,7 +118,9 @@ func TestVerdictPresence(t *testing.T) {
 	start, end := strings.Index(validJSON, `"verdict"`), strings.Index(validJSON, `"blocker"`)
 	noVerdict := validJSON[:start] + `"verdict": null, ` + validJSON[end:]
 	noVerdict = strings.Replace(noVerdict, `{"kind": "label", "target": 1842, "op": "add", "name": "good first issue", "reason": "small fix"},`, "", 1)
-	if _, err := decode(noVerdict, rogue); err != nil {
+	bs, be := strings.Index(noVerdict, `"bug"`), strings.Index(noVerdict, `"prs"`)
+	rogueReply := noVerdict[:bs] + `"bug": null, ` + noVerdict[be:]
+	if _, err := decode(rogueReply, rogue); err != nil {
 		t.Errorf("rogue PR with null verdict: %v", err)
 	}
 	if _, err := decode(noVerdict, fixture()); err == nil || !strings.Contains(err.Error(), "verdict is required") {
