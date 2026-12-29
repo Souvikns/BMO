@@ -1,5 +1,7 @@
 # Queue: a quick-wins list for clearing the backlog
 
+> Shown as **Desk** since 2026-12-30; the code and these specs still call it the queue.
+
 Status: approved 2026-12-29, being built on branch `queue`. Sits beside the board
 (docs/specs/2026-12-02-board-design.md), which stays as a second view.
 

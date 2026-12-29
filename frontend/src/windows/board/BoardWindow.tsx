@@ -85,7 +85,7 @@ function focusBoard(repo: string, column: string): void {
   );
 }
 
-const PAGE_NAMES = { queue: "Queue", board: "Board", contributors: "Contributors" } as const;
+const PAGE_NAMES = { queue: "Desk", board: "Board", contributors: "Contributors" } as const;
 
 function Header() {
   const page = useUI((s) => s.page);

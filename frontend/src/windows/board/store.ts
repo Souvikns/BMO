@@ -414,7 +414,7 @@ export async function sendAll(): Promise<void> {
 export function unstage(ids: number[]): Promise<void> {
   return act(async () => {
     for (const id of ids) await Board.Decide(id, "pending", null);
-  }, "Back in the queue.");
+  }, "Back on your Desk.");
 }
 
 /** Saves an edit to an approved change; it stays approved. */

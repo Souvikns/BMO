@@ -84,7 +84,7 @@ export function ReviewOverlay() {
         <div className="min-h-0 flex-1 overflow-y-auto bg-muted/40 px-6 py-5">
           {staged.length === 0 ? (
             <p className="py-16 text-center text-muted-foreground text-sm">
-              Nothing approved. A in the queue approves a thread's ticked suggestions.
+              Nothing approved. A on the Desk approves a thread's ticked suggestions.
             </p>
           ) : (
             <ul className="flex flex-col gap-4">
@@ -140,7 +140,7 @@ function ThreadCard({ t }: { t: StagedThread }) {
       {t.stale && (
         <p className="border-border border-b bg-attention/10 px-4 py-2 text-attention text-xs">
           Changed since you approved it: Send all leaves it out. BMO reads it again and puts fresh
-          suggestions in the queue.
+          suggestions on your Desk.
         </p>
       )}
       <ul className="flex flex-col divide-y divide-border">
