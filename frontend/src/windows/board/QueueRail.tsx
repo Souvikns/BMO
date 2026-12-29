@@ -1,17 +1,20 @@
 import { cn } from "cn";
 import {
+  Check,
   CircleDot,
   Clock3,
   GitPullRequest,
   Inbox,
+  LoaderCircle,
   type LucideIcon,
   Mountain,
   RefreshCw,
   Scale,
   Timer,
+  X,
   Zap,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { effortLabel } from "@/lib/board";
 import { shortAge } from "@/lib/format";
 import { effortLook } from "@/lib/kinds";
@@ -142,7 +145,7 @@ function RailRow({ item }: { item: QueueItem }) {
             ) : null}
           </span>
           {prs.length > 0 && (
-            <ul className="mt-1 flex flex-col gap-0.5 border-border border-l-2 pl-2">
+            <ul className="mt-2 flex flex-col gap-1.5">
               {prs.map((p) => (
                 <LinkedPR key={p.number} pr={p} />
               ))}
@@ -154,28 +157,50 @@ function RailRow({ item }: { item: QueueItem }) {
   );
 }
 
-const CI_TONES: Record<string, string> = {
-  passing: "text-passing",
-  failing: "text-destructive",
-  pending: "text-pending",
+const CI_LOOKS: Record<string, { label: string; className: string; Icon: LucideIcon }> = {
+  passing: { label: "CI passing", className: "bg-passing/12 text-passing", Icon: Check },
+  failing: { label: "CI failing", className: "bg-destructive/10 text-destructive", Icon: X },
+  pending: { label: "CI running", className: "bg-pending/12 text-pending", Icon: LoaderCircle },
 };
 
-/** A PR linked to the issue: number, title, and its draft, conflict and CI state. */
+/**
+ * A PR linked to the issue, as its own small card so it reads apart from
+ * the issue: number and title, then its CI, draft, conflict and size badges.
+ */
 function LinkedPR({ pr }: { pr: PRLine }) {
+  const ci = CI_LOOKS[pr.ci];
   return (
-    <li className="flex items-center gap-1.5 text-muted-foreground text-xs">
-      <GitPullRequest className="size-3 shrink-0" />
-      <span className="shrink-0 tabular-nums">#{pr.number}</span>
-      <span className="min-w-0 flex-1 truncate text-foreground/80">{pr.title}</span>
-      {pr.draft && <span className="shrink-0">draft</span>}
-      {pr.conflicts && <span className="shrink-0 text-attention">conflicts</span>}
-      {pr.ci && (
-        <span
-          title={`CI ${pr.ci === "pending" ? "running" : pr.ci}`}
-          className={cn("size-2 shrink-0 rounded-full bg-current", CI_TONES[pr.ci] ?? "")}
-        />
-      )}
+    <li className="flex flex-col gap-1 rounded-md border border-border bg-card px-2 py-1.5 shadow-xs">
+      <span className="flex items-center gap-1.5 text-xs">
+        <span className="flex shrink-0 items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-semibold tabular-nums">
+          <GitPullRequest className="size-3" />
+          PR #{pr.number}
+        </span>
+        <span className="min-w-0 flex-1 truncate">{pr.title}</span>
+      </span>
+      <span className="flex flex-wrap items-center gap-1 text-[11px]">
+        {ci && (
+          <Badge className={ci.className}>
+            <ci.Icon className="size-3" />
+            {ci.label}
+          </Badge>
+        )}
+        {pr.draft && <Badge className="bg-muted text-muted-foreground">Draft</Badge>}
+        {pr.conflicts && <Badge className="bg-attention/12 text-attention">Conflicts</Badge>}
+        <span className="text-muted-foreground tabular-nums">
+          <span className="text-passing">+{pr.additions}</span>{" "}
+          <span className="text-destructive">−{pr.deletions}</span>
+        </span>
+      </span>
     </li>
+  );
+}
+
+function Badge({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <span className={cn("flex items-center gap-0.5 rounded px-1.5 py-0.5 font-medium", className)}>
+      {children}
+    </span>
   );
 }
 
