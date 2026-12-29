@@ -22,7 +22,7 @@ func (p *Poller) quickPass(ctx context.Context, r run, repo string, jobs []Job, 
 	p.setStatus(func(s *Status) { s.QuickDone, s.QuickTotal = 0, len(jobs) })
 	defer p.setStatus(func(s *Status) { s.QuickDone, s.QuickTotal = 0, 0 })
 
-	sem := make(chan struct{}, p.triage.QuickParallel)
+	sem := make(chan struct{}, r.tc.QuickParallel)
 	var (
 		wg       sync.WaitGroup
 		mu       sync.Mutex
@@ -34,7 +34,7 @@ func (p *Poller) quickPass(ctx context.Context, r run, repo string, jobs []Job, 
 		sem <- struct{}{}
 		used, err := p.store.RunsSince(ctx, repo, proposal.Quick, since)
 		mu.Lock()
-		over := err == nil && used+inFlight*runsPerJob >= p.triage.QuickCap
+		over := err == nil && used+inFlight*runsPerJob >= r.tc.QuickCap
 		stop := err != nil || over || firstErr != nil
 		if !stop {
 			inFlight++
@@ -90,14 +90,15 @@ func WantsDeep(t thread.Thread, m store.TriageMark) bool {
 		m.Outcome == store.OutcomeOK && (m.Report == proposal.ReportBug || len(t.PRs) > 0)
 }
 
-// DeepLook asks for a deep assessment of one thread. Deep looks run one at a
-// time on their own worker, so they never hold up a sync.
-func (p *Poller) DeepLook(repo string, anchor int) {
+// DeepLook asks for a deep assessment of one thread, with an optional hint
+// from the maintainer for the model. Deep looks run one at a time on their
+// own worker, so they never hold up a sync.
+func (p *Poller) DeepLook(repo string, anchor int, hint string) {
 	p.mu.Lock()
 	if p.requests == nil {
-		p.requests = map[thread.Ref]bool{}
+		p.requests = map[thread.Ref]string{}
 	}
-	p.requests[thread.Ref{Repo: repo, Number: anchor}] = true
+	p.requests[thread.Ref{Repo: repo, Number: anchor}] = hint
 	p.stat.DeepQueued = len(p.requests)
 	p.mu.Unlock()
 	p.onChange()
@@ -111,7 +112,8 @@ func (p *Poller) DeepLook(repo string, anchor int) {
 func (p *Poller) DeepRequested(repo string, anchor int) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.requests[thread.Ref{Repo: repo, Number: anchor}]
+	_, ok := p.requests[thread.Ref{Repo: repo, Number: anchor}]
+	return ok
 }
 
 // deepLoop runs requested deep looks until ctx ends.
@@ -130,11 +132,11 @@ func (p *Poller) deepLoop(ctx context.Context) {
 // Problems are shown in the triage note; a request that fails is dropped.
 func (p *Poller) runDeepRequests(ctx context.Context) {
 	for {
-		ref, ok := p.takeRequest()
+		ref, hint, ok := p.takeRequest()
 		if !ok {
 			return
 		}
-		if err := p.deepOne(ctx, ref); err != nil {
+		if err := p.deepOne(ctx, ref, hint); err != nil {
 			slog.Warn("deep look failed", "thread", ref, "err", err)
 			p.setStatus(func(s *Status) { s.TriageNote = "Deep look failed: " + err.Error() })
 		}
@@ -142,13 +144,14 @@ func (p *Poller) runDeepRequests(ctx context.Context) {
 }
 
 // deepOne gives one thread a deep look, within the repo's deep daily cap.
-func (p *Poller) deepOne(ctx context.Context, ref thread.Ref) error {
+func (p *Poller) deepOne(ctx context.Context, ref thread.Ref, hint string) error {
 	key := fmt.Sprintf("%s#%d", ref.Repo, ref.Number)
+	tc := p.config(ctx)
 	used, err := p.store.RunsSince(ctx, ref.Repo, proposal.Deep, startOfDay(p.clock.Now()))
 	if err != nil {
 		return err
 	}
-	if used >= p.triage.DeepCap {
+	if used >= tc.DeepCap {
 		p.setStatus(func(s *Status) { s.TriageNote = "Daily deep look cap reached for " + ref.Repo })
 		return nil
 	}
@@ -156,7 +159,7 @@ func (p *Poller) deepOne(ctx context.Context, ref thread.Ref) error {
 	if err != nil {
 		return err
 	}
-	c, err := p.triage.Engine(ctx)
+	c, err := tc.Engine(ctx)
 	if err != nil {
 		return err
 	}
@@ -176,8 +179,8 @@ func (p *Poller) deepOne(ctx context.Context, ref thread.Ref) error {
 	p.setStatus(func(s *Status) { s.Triaging = key })
 	defer p.setStatus(func(s *Status) { s.Triaging = "" })
 	t, now := threads[i], p.clock.Now()
-	j := Job{Thread: t, Fingerprint: thread.Fingerprint(t), Move: thread.WhoseMove(t, now, p.triage.StallAfter)}
-	r := run{src: src, c: c, threads: threads, noCode: p.updateClone(ctx, ref.Repo)}
+	j := Job{Thread: t, Fingerprint: thread.Fingerprint(t), Move: thread.WhoseMove(t, now, tc.StallAfter), Hint: hint}
+	r := run{tc: tc, src: src, c: c, threads: threads, noCode: p.updateClone(ctx, ref.Repo)}
 	prev, hadPrev := marks[t.Anchor]
 	return p.assessOne(ctx, r, proposal.Deep, j, prev.Who, hadPrev)
 }
@@ -196,8 +199,8 @@ func (p *Poller) updateClone(ctx context.Context, repo string) string {
 	return ""
 }
 
-// takeRequest removes and returns the requested thread that sorts first.
-func (p *Poller) takeRequest() (thread.Ref, bool) {
+// takeRequest removes and returns the requested thread that sorts first, with its hint.
+func (p *Poller) takeRequest() (thread.Ref, string, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var best thread.Ref
@@ -207,9 +210,10 @@ func (p *Poller) takeRequest() (thread.Ref, bool) {
 			best, found = ref, true
 		}
 	}
+	hint := p.requests[best]
 	if found {
 		delete(p.requests, best)
 		p.stat.DeepQueued = len(p.requests)
 	}
-	return best, found
+	return best, hint, found
 }

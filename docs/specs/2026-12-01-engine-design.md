@@ -1,6 +1,6 @@
 # Engine design: turning an item into validated proposals
 
-Status: OpenCode backend built; Claude backend not yet. The proposal format here is superseded by `docs/specs/2026-12-01-triage-design.md` (`Assess` replaced `Propose`) · Date: 2026-12-01 · Based on: `docs/spikes/opencode-triage.md`
+Status: OpenCode and Claude Code backends built; Settings → Engine chooses one. The proposal format here is superseded by `docs/specs/2026-12-01-triage-design.md` (`Assess` replaced `Propose`) · Date: 2026-12-01 · Based on: `docs/spikes/opencode-triage.md`
 
 ## 1. Purpose and scope
 
@@ -142,7 +142,7 @@ sees BMO's prompt and nothing from the user's own agent setup.
 - **Default model:** `opencode-go/deepseek-v4-pro`; fallback `opencode-go/kimi-k3`.
   The user picks any model `opencode models` lists.
 
-### 5.2 Claude Code (optional, API key only) — not built yet
+### 5.2 Claude Code (optional, API key only)
 
 - **Never** uses the user's Claude subscription login (Anthropic's terms).
   The user enters an Anthropic API key in Settings; it is stored in the macOS
@@ -154,7 +154,24 @@ sees BMO's prompt and nothing from the user's own agent setup.
 - `structured_output` from the JSON result is used as `Reply.Text`; BMO still
   runs its own validation (the schema can't express the label allow-list or
   the evidence-substring rule).
-- **Default model:** the current Haiku model, chosen for cost; configurable.
+- **Default models:** `claude-haiku-5-5` for the quick pass, `claude-sonnet-5-5` for
+  deep looks; configurable in Settings → Model.
+
+**As built:**
+- The user's installed `claude` is used (found on `PATH`, `~/.local/bin`,
+  `~/.claude/local`, Homebrew). Claude Code updates itself, so instead of pinning a
+  version BMO checks `claude --help` lists every isolation flag it passes.
+- The key is read from the Keychain (`zalando/go-keyring`, service `BMO`) at each call
+  and passed only as `ANTHROPIC_API_KEY`. Without a key the call fails with `ErrAuth`
+  and `claude` isn't run. Verified: with `--bare` and no key, Claude Code answers
+  "Not logged in" rather than using the subscription login.
+- `CLAUDE_CONFIG_DIR` points at BMO's own folder, so the user's `~/.claude` is never
+  read or written. Inherited `ANTHROPIC_*`, `CLAUDE_*`, `AWS_*`, `GOOGLE_*` and
+  `CLOUD_ML_*` variables are dropped, so no other endpoint or credential is used.
+- The prompt goes in on stdin; the system prompt is `--system-prompt`.
+- Fails closed: more than one turn, or any permission denial, counts as a tool event.
+- `--json-schema` isn't used yet (BMO has no JSON Schema for the assessment); the
+  reply's `result` text goes through BMO's usual strict decoding and one retry.
 
 ## 6. Operational limits
 

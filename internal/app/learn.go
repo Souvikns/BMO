@@ -55,6 +55,7 @@ func (s *Setup) LearnRepo(ctx context.Context, fullName string) (profile.Draft, 
 // SaveRepoProfile stores the labels the user confirmed for a repo.
 func (s *Setup) SaveRepoProfile(ctx context.Context, fullName string, labels []profile.Label) error {
 	rows := make([]store.InsertRepoLabelParams, 0, len(labels))
+	colors := map[string]string{}
 	seen := map[string]bool{}
 	for _, l := range labels {
 		name := strings.TrimSpace(l.Name)
@@ -69,6 +70,10 @@ func (s *Setup) SaveRepoProfile(ctx context.Context, fullName string, labels []p
 		}
 		seen[name] = true
 		rows = append(rows, store.InsertRepoLabelParams{Name: name, Meaning: meaning, AiMayUse: l.AIMayUse})
+		colors[name] = l.Color
 	}
-	return s.store.SaveRepoProfile(ctx, fullName, rows, s.now())
+	if err := s.store.SaveRepoProfile(ctx, fullName, rows, s.now()); err != nil {
+		return err
+	}
+	return s.store.SaveLabelColors(ctx, fullName, colors)
 }

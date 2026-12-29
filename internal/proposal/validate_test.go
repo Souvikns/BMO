@@ -18,6 +18,8 @@ func fixture() Input {
 		AllowedLabels: []Label{{Name: "bug"}, {Name: "good first issue"}},
 		People:        []string{"reporter", "contrib42"},
 		Maintainers:   []string{"souvikns", "derberg"},
+		Rules: []Rule{{Ref: "R3", Condition: "reads like a parser bug", AddLabels: []string{"area/parser"},
+			Comment: "cc @derberg, this looks like a parser issue"}},
 	}
 }
 
@@ -27,6 +29,10 @@ const validJSON = `{
     "evidence": [{"source": "code", "ref": "src/validate.ts:2", "quote": "ENOENT, open asyncapi.yml"}]},
   "blocker": "PR #1851 has no review yet.",
   "next_step": "Review PR #1851.",
+  "note": "A short line for the card.",
+  "effort": {"level": "15m", "why": "A small PR with a clear fix."},
+  "needs_decision": false,
+  "rule_matches": [],
   "actions": [
     {"kind": "request_review", "target": 1851, "reviewers": ["souvikns"], "reason": "green and unreviewed"},
     {"kind": "label", "target": 1842, "op": "add", "name": "good first issue", "reason": "small fix"},

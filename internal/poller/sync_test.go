@@ -21,14 +21,16 @@ var t0 = time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
 
 // fakeSource serves a fixed repo state and records what was asked.
 type fakeSource struct {
-	mu        sync.Mutex
-	items     []thread.Item       // what ListItems returns
-	extra     map[int]thread.Item // what only GetItem can see
-	details   []github.PRDetails
-	listErr   error
-	sinces    []time.Time
-	timelines []int
-	diffs     []int
+	mu         sync.Mutex
+	items      []thread.Item       // what ListItems returns
+	extra      map[int]thread.Item // what only GetItem can see
+	details    []github.PRDetails
+	listErr    error
+	sinces     []time.Time
+	timelines  []int
+	diffs      []int
+	searched   []string // logins whose merged PRs were counted
+	labelCalls int      // repo label list fetches
 }
 
 func (f *fakeSource) ListItems(_ context.Context, _, _ string, since time.Time) ([]thread.Item, error) {
@@ -74,6 +76,20 @@ func (f *fakeSource) PRDiff(_ context.Context, _, _ string, n int) (string, erro
 
 func (f *fakeSource) SearchIssues(context.Context, string, string, []string) ([]thread.Item, error) {
 	return nil, nil
+}
+
+func (f *fakeSource) ListLabels(context.Context, string, string) ([]github.Label, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.labelCalls++
+	return []github.Label{{Name: "bug", Color: "d73a4a"}, {Name: "docs", Color: "0075ca"}}, nil
+}
+
+func (f *fakeSource) MergedPRs(_ context.Context, login string, _ []string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.searched = append(f.searched, login)
+	return len(login), nil
 }
 
 func item(n int, kind thread.Kind, state string, updated time.Time) thread.Item {
@@ -202,5 +218,26 @@ func TestSyncKeepsCursorOnError(t *testing.T) {
 	through, syncedAt, _ := st.SyncCursor(ctx, repo)
 	if !through.IsZero() || !syncedAt.IsZero() {
 		t.Errorf("cursor moved after a failed sync: %v, %v", through, syncedAt)
+	}
+}
+
+func TestSyncBackfillsLabelColoursOnce(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	is := item(1, thread.Issue, thread.Open, t0)
+	is.Labels = []string{"bug"} // synced before colours were kept: no LabelColors
+	src := &fakeSource{items: []thread.Item{is}}
+	if _, err := Sync(ctx, src, st, repo, t0, nil); err != nil {
+		t.Fatal(err)
+	}
+	colors, _ := st.LabelColors(ctx)
+	if colors[repo]["bug"] != "d73a4a" || colors[repo]["docs"] != "0075ca" {
+		t.Errorf("colours = %v", colors)
+	}
+	if _, err := Sync(ctx, src, st, repo, t0.Add(time.Minute), nil); err != nil {
+		t.Fatal(err)
+	}
+	if src.labelCalls != 1 {
+		t.Errorf("labels fetched %d times, want once", src.labelCalls)
 	}
 }

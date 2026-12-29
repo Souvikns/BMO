@@ -213,18 +213,21 @@ func writeAtomic(path string, data []byte) error {
 
 // resetWorkDir makes sure the working directory exists and is empty, so no
 // AGENTS.md or other instruction file can reach the model.
-func (o *OpenCode) resetWorkDir() error {
-	entries, err := os.ReadDir(o.workDir)
+func (o *OpenCode) resetWorkDir() error { return resetDir(o.workDir) }
+
+// resetDir makes sure dir exists and is empty.
+func resetDir(dir string) error {
+	entries, err := os.ReadDir(dir)
 	if err == nil && len(entries) == 0 {
 		return nil
 	}
 	if err == nil {
-		if err := os.RemoveAll(o.workDir); err != nil {
-			return fmt.Errorf("clear opencode working directory: %w", err)
+		if err := os.RemoveAll(dir); err != nil {
+			return fmt.Errorf("clear engine working directory: %w", err)
 		}
 	}
-	if err := os.MkdirAll(o.workDir, 0o700); err != nil {
-		return fmt.Errorf("create opencode working directory: %w", err)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("create engine working directory: %w", err)
 	}
 	return nil
 }

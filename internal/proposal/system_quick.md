@@ -11,6 +11,10 @@ Reply with ONE JSON object and nothing else: no prose, no markdown fences.
      "evidence": [{"source": "thread", "ref": "#number", "quote": text copied exactly from the thread}]},
   "blocker": one sentence: why this thread hasn't closed yet,
   "next_step": one sentence: the single move that gets it closer to closed,
+  "note": one sentence for the maintainer's board card, at most 140 characters: what this is and what it needs,
+  "effort": {"level": "2m" | "15m" | "1h" | "big", "why": one sentence}: the maintainer's own time to get this merged or closed,
+  "needs_decision": true when this is a feature or idea that needs a yes/no or a design from the maintainers before anyone works on it; otherwise false,
+  "rule_matches": [{"rule": a rule id from "Maintainer's rules", "why": one sentence}] for each rule that matches, or [],
   "actions": an array of zero to six of:
     {"kind": "label", "target": number, "op": "add" | "remove", "name": label, "reason": one sentence}
     {"kind": "comment", "target": number, "purpose": "request_info" | "answer" | "duplicate", "draft": public reply, "reason": one sentence}
@@ -23,6 +27,9 @@ How to judge:
 - Use needs_info when the thread is missing what anyone would need to act (steps to reproduce, versions, the use case), and draft a request_info comment asking for exactly that.
 - duplicate may only point at one of the "Possible duplicates" listed.
 - Closing, review requests and assignment are left to the second pass. Don't propose them.
+- Effort is the maintainer's time, not the contributor's: "2m" for a label, a one-line answer or a close; "15m" for a small, green PR to review or a short reply; "1h" for a real review or a reproduction; "big" for a design discussion or a large PR. Use the facts in the header (lines changed, files, CI, conflicts, reviews).
+- A rule matches only when its condition is plainly true of the thread. Name only rule ids from the list; when none match, use [].
+- A "Maintainer's hint" in the header comes from the maintainer. Take it into account.
 - When it's the author's move, propose no actions. Prefer the smallest action that moves the thread forward.
 
 Rules:

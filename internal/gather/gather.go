@@ -90,6 +90,9 @@ func (g *Gatherer) Thread(ctx context.Context, t thread.Thread, o Options) (prop
 	if in.AllowedLabels, err = g.store.AllowedLabels(ctx, t.Repo); err != nil {
 		return proposal.Input{}, Notes{}, err
 	}
+	if in.Rules, err = g.rules(ctx, t.Repo); err != nil {
+		return proposal.Input{}, Notes{}, err
+	}
 	in.Candidates = candidates(ctx, t, o.All, o.Issues)
 	notes := Notes{NoCode: o.NoCode}
 	if notes.NoCode == "" && g.code == nil {
@@ -111,6 +114,19 @@ func toItem(it *thread.Item) *proposal.Item {
 		Number: it.Number, Title: it.Title, Body: it.Body, Author: it.Author,
 		Association: it.AuthorAssociation, Labels: it.Labels, Assignees: it.Assignees,
 	}
+}
+
+// rules maps the maintainer's rules for repo to what the model is shown.
+func (g *Gatherer) rules(ctx context.Context, repo string) ([]proposal.Rule, error) {
+	stored, err := g.store.Rules(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]proposal.Rule, 0, len(stored))
+	for _, r := range stored {
+		out = append(out, proposal.Rule{Ref: r.Ref(), Condition: r.Condition, AddLabels: r.AddLabels, RemoveLabels: r.RemoveLabels, Comment: r.Comment})
+	}
+	return out, nil
 }
 
 // prs maps the thread's PRs, with each diff when it was stored at the PR's current head.
@@ -152,8 +168,8 @@ func toMove(m thread.Move) proposal.Move {
 	return proposal.Move{Who: string(m.Who), Reasons: m.Reasons, Stalled: m.Stalled, IdleDays: m.IdleDays}
 }
 
-// facts renders what BMO worked out without a model: CONTRIBUTING checks per
-// PR and whether the thread's author is new.
+// facts renders what BMO worked out without a model: CONTRIBUTING checks and
+// size per PR, and whether the thread's author is new.
 func facts(t thread.Thread) []string {
 	var out []string
 	if lead := t.Lead(); thread.IsFirstContribution(lead.AuthorAssociation) {
@@ -166,6 +182,8 @@ func facts(t thread.Thread) []string {
 			parts = append(parts, c.Name+" "+mark[c.Status])
 		}
 		out = append(out, fmt.Sprintf("PR #%d CONTRIBUTING checks: %s", pr.Number, strings.Join(parts, ", ")))
+		// Size and review state are what the effort estimate rests on.
+		out = append(out, fmt.Sprintf("PR #%d size: %d files, +%d −%d; %d reviews", pr.Number, pr.ChangedFiles, pr.Additions, pr.Deletions, len(pr.Reviews)))
 	}
 	return out
 }

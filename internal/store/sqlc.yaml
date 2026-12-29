@@ -12,3 +12,10 @@ sql:
           assessment: AssessmentRow
           proposal: ProposalRow
           send: SendRow
+          board_card: BoardCardRow
+          board_column: BoardColumnRow
+          rule: RuleRow
+          person: PersonRow
+          label_color: LabelColorRow
+          setting: SettingRow
+          action_mode: ActionModeRow

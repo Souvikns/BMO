@@ -1,11 +1,13 @@
 package poller
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Souvikns/BMO/internal/store"
@@ -68,7 +70,8 @@ type Poller struct {
 	mu       sync.Mutex
 	src      Source
 	stat     Status
-	requests map[thread.Ref]bool // threads asked for with DeepLook
+	requests map[thread.Ref]string // threads asked for with DeepLook, with the maintainer's hint
+	records  atomic.Bool           // a track record fetch is running
 }
 
 // New returns a poller. source builds the GitHub client; it's called again
@@ -98,7 +101,7 @@ func (p *Poller) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-p.kick:
-		case <-p.clock.After(p.every):
+		case <-p.clock.After(p.interval(ctx)):
 		}
 	}
 }
@@ -134,7 +137,7 @@ func (p *Poller) pass(ctx context.Context) {
 	now := p.clock.Now()
 	p.setStatus(func(s *Status) {
 		s.Syncing, s.Repo = false, ""
-		s.SyncedAt, s.NextSync = now, now.Add(p.every)
+		s.SyncedAt, s.NextSync = now, now.Add(p.interval(ctx))
 		s.Error = ""
 		if err != nil {
 			s.Error = err.Error()
@@ -185,6 +188,15 @@ func (p *Poller) syncAll(ctx context.Context) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// interval is the wait between passes: the maintainer's setting, else Every.
+func (p *Poller) interval(ctx context.Context) time.Duration {
+	s, err := p.store.Settings(ctx)
+	if err != nil {
+		slog.Warn("settings", "err", err)
+	}
+	return cmp.Or(time.Duration(s.SyncMinutes)*time.Minute, p.every)
 }
 
 func (p *Poller) getSource(ctx context.Context) (Source, error) {

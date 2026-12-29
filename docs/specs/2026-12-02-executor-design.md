@@ -72,6 +72,10 @@ executor tests use a fake, and `API` is tested against a local server.
 
 ## 6. Inbox
 
+The board (docs/specs/2026-12-02-board-design.md) replaced the inbox and its keys;
+the same states show in the card sheet, with buttons.
+
+
 - A queued card counts down ("Sending in 7 s") with Undo `u`.
 - Sent: "Sent 14:02" with "Undo on GitHub" `u`. Failed: the error, Retry `r`, Undo.
   Stale: why it wasn't sent.

@@ -34,3 +34,17 @@ func (c *Client) PRDiff(ctx context.Context, owner, repo string, number int) (st
 	}
 	return diff, nil
 }
+
+// MergedPRs counts login's merged PRs across repos with one search. The
+// Contributors view shows it as the person's track record.
+func (c *Client) MergedPRs(ctx context.Context, login string, repos []string) (int, error) {
+	q := "is:pr is:merged author:" + login
+	for _, r := range repos {
+		q += " repo:" + r
+	}
+	res, _, err := c.api.Search.Issues(ctx, q, &gogh.SearchOptions{ListOptions: gogh.ListOptions{PerPage: 1}})
+	if err != nil {
+		return 0, fmt.Errorf("count merged PRs of %s: %w", login, err)
+	}
+	return res.GetTotal(), nil
+}
