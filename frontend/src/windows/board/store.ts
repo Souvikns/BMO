@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { BoardFilter, Sort } from "@/lib/board";
 import type { PaneTab } from "@/lib/pane-tabs";
 import { filterQueue, keepCursor, same, step } from "@/lib/queue";
+import { sendableIDs } from "@/lib/review";
 import * as Board from "../../../bindings/github.com/Souvikns/BMO/internal/app/board";
 import type {
   Card,
@@ -10,6 +11,7 @@ import type {
   Overview,
   ProposalView,
   QueueItem,
+  StagedThread,
 } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
 import type { Column } from "../../../bindings/github.com/Souvikns/BMO/internal/board/models";
 import type { Action } from "../../../bindings/github.com/Souvikns/BMO/internal/proposal/models";
@@ -34,7 +36,7 @@ interface UIState {
   cursor: number; // the selected row's position in the queue, to land on when it leaves
   hinting: boolean; // the hint box for a deep look is open
   help: boolean; // the queue's key overlay is open
-  approved: Record<string, boolean>; // queue rows approved this session, by "repo#n"
+  review: boolean; // the review of approved changes is open
   lastApproved: { row: string; ids: number[] } | null; // the last approval, for U to take back
   open: CardKey | null; // the card whose sheet is open; in the queue, the selected row
   sort: Sort;
@@ -55,7 +57,7 @@ export const useUI = create<UIState>(() => ({
   cursor: 0,
   hinting: false,
   help: false,
-  approved: {},
+  review: false,
   lastApproved: null,
   filter: { repo: "", labels: [], view: "", showDone: false },
   sort: "waiting",
@@ -76,6 +78,7 @@ interface DataState {
   queue: QueueItem[];
   detail: Detail | null;
   contributors: Contributors | null;
+  staged: StagedThread[]; // approved changes waiting for Send all
   error: string;
 }
 
@@ -86,6 +89,7 @@ export const useData = create<DataState>(() => ({
   queue: [],
   detail: null,
   contributors: null,
+  staged: [],
   error: "",
 }));
 
@@ -130,6 +134,7 @@ export async function refresh(): Promise<void> {
 async function load(): Promise<void> {
   try {
     const page = useUI.getState().page;
+    const staged = Board.Staged();
     if (page === "queue") {
       const [overview, queue] = await Promise.all([Board.Overview(), Board.Queue()]);
       useData.setState({ overview, queue: queue ?? [], error: "" });
@@ -141,6 +146,7 @@ async function load(): Promise<void> {
       const [overview, cards] = await Promise.all([Board.Overview(), Board.Cards()]);
       useData.setState({ overview, cards: cards ?? [], error: "" });
     }
+    useData.setState({ staged: (await staged) ?? [] });
     await loadDetail();
   } catch (err) {
     useData.setState({ error: message(err) });
@@ -299,19 +305,18 @@ export async function approveTicked(): Promise<void> {
   const ticked = openSuggestions(useData.getState().detail).filter(
     (p) => p.decision === "pending" && !unticked[p.id],
   );
-  const dryRun = useData.getState().overview?.dryRun ?? true;
   const github = ticked.some((p) => p.sendable);
   await act(
     async () => {
       for (const p of ticked) await Board.Decide(p.id, "approved", null);
     },
-    `Approved ${ticked.length}.${github ? ` GitHub actions go in 10 s${dryRun ? " (dry run: logged, not sent)" : ""}; Undo takes them back.` : ""}`,
+    `Approved ${ticked.length}.${github ? " Nothing is sent until you review it and press Send all." : ""}`,
   );
 }
 
 /**
- * Approves the selected queue row's ticked suggestions and moves on. The
- * row stays, greyed, until its thread leaves the queue.
+ * Approves the selected queue row's ticked suggestions and moves on. They
+ * wait for Send all; the row stays, marked, until they're sent.
  */
 export async function approveAndNext(): Promise<void> {
   const { unticked, open } = useUI.getState();
@@ -335,25 +340,22 @@ export async function approveAndNext(): Promise<void> {
   }
   const github = ticked.some((p) => p.sendable);
   const row = `${open.repo}#${open.anchor}`;
-  useUI.setState((s) => ({
-    approved: { ...s.approved, [row]: true },
-    lastApproved: { row, ids: ticked.map((p) => p.id) },
-  }));
+  useUI.setState({ lastApproved: { row, ids: ticked.map((p) => p.id) } });
   skip();
   useUI.setState({
-    notice: `Approved ${ticked.length}.${github ? " GitHub actions go in 10 s · U undoes." : ""}`,
+    notice: `Approved ${ticked.length}.${github ? " R reviews and sends · U takes it back." : ""}`,
   });
   await refresh();
 }
 
-/** Takes back the last queue approval: unsent actions are cancelled, sent ones undone. */
+/** Takes back the last queue approval: staged changes go back to pending, sent ones are undone. */
 export async function undoLast(): Promise<void> {
   const last = useUI.getState().lastApproved;
   if (!last) {
     useUI.setState({ notice: "Nothing to undo." });
     return;
   }
-  useUI.setState((s) => ({ lastApproved: null, approved: { ...s.approved, [last.row]: false } }));
+  useUI.setState({ lastApproved: null });
   await act(async () => {
     for (const id of last.ids) await Board.Decide(id, "pending", null);
   }, "Taken back.");
@@ -385,6 +387,39 @@ export async function decide(
     pending: undo,
   }[decision];
   await act(() => Board.Decide(p.id, decision, edited ?? null), word);
+}
+
+/** Sends every approved change of a thread that hasn't changed, behind the 10 s buffer. */
+export async function sendAll(): Promise<void> {
+  const ids = sendableIDs(useData.getState().staged);
+  if (ids.length === 0) {
+    useUI.setState({ notice: "Nothing to send." });
+    return;
+  }
+  const dryRun = useData.getState().overview?.dryRun ?? true;
+  try {
+    const n = await Board.SendApproved(ids);
+    useUI.setState({
+      review: false,
+      lastApproved: null,
+      notice: `Sending ${n} in 10 s${dryRun ? " (dry run: logged, not sent)" : ""}. Undo is in each thread.`,
+    });
+  } catch (err) {
+    useUI.setState({ notice: message(err) });
+  }
+  await refresh();
+}
+
+/** Takes approved changes back to pending suggestions. */
+export function unstage(ids: number[]): Promise<void> {
+  return act(async () => {
+    for (const id of ids) await Board.Decide(id, "pending", null);
+  }, "Back in the queue.");
+}
+
+/** Saves an edit to an approved change; it stays approved. */
+export function editStaged(id: number, edited: Action): Promise<void> {
+  return act(() => Board.Decide(id, "edited", edited), "Saved.");
 }
 
 /** Undoes a sent action on GitHub. */

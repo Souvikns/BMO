@@ -11,6 +11,7 @@ import { BoardView } from "./BoardView";
 import { ColumnDialog } from "./ColumnDialog";
 import { ContributorsView } from "./ContributorsView";
 import { QueueView } from "./QueueView";
+import { ReviewOverlay, ReviewPill } from "./Review";
 import { RulesDialog } from "./RulesDialog";
 import { Sheet } from "./Sheet";
 import { refresh, showPage, useData, useUI } from "./store";
@@ -65,6 +66,8 @@ export function BoardWindow() {
       </main>
       {dialog?.kind === "column" && <ColumnDialog id={dialog.id} />}
       {dialog?.kind === "rules" && <RulesDialog repo={dialog.repo} />}
+      {page !== "contributors" && <ReviewPill />}
+      <ReviewOverlay />
     </div>
   );
 }

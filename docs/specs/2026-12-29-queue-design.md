@@ -49,7 +49,8 @@ keyboard.
 | `D` | dismiss until the thread changes |
 | `O` | open on GitHub |
 | `H` | deep look with a hint |
-| `U` | undo the last approval while it's in the send buffer |
+| `U` | take back the last approval |
+| `R` | review the approved changes; `⌘⏎` sends all (docs/specs/2026-12-30-approve-review-design.md) |
 | `/` · `⌘R` · `?` | search · sync · show keys |
 
 Keys don't fire while typing in a field, except `Esc` and `⌘⏎`.

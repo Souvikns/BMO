@@ -15,6 +15,7 @@ export type QueueAction =
         | "hint"
         | "undo"
         | "search"
+        | "review"
         | "help";
     };
 
@@ -31,6 +32,7 @@ export interface QueueMode {
   search: string;
   help: boolean; // the key overlay is open
   writing: boolean; // a reply is being edited or a hint typed
+  review: boolean; // the review of approved changes is open: it has its own keys
 }
 
 const letters: Record<string, QueueAction> = {
@@ -48,12 +50,13 @@ const letters: Record<string, QueueAction> = {
   h: { kind: "hint" },
   u: { kind: "undo" },
   "/": { kind: "search" },
+  r: { kind: "review" },
   "?": { kind: "help" },
 };
 
 /** Maps a key press to a queue action, or null when the queue leaves it alone. */
 export function queueKey(k: KeyPress, m: QueueMode): QueueAction | null {
-  if (k.meta || k.alt) return null;
+  if (k.meta || k.alt || m.review) return null;
   if (k.key === "Escape") {
     if (m.help || m.writing) return { kind: "back" };
     if (m.search) return { kind: "clearSearch" };
@@ -77,6 +80,7 @@ export const KEY_HELP: [string, string][] = [
   ["D", "Dismiss until the thread changes"],
   ["O", "Open on GitHub"],
   ["H", "Deep look with a hint"],
-  ["U", "Undo the last approval"],
+  ["U", "Take back the last approval"],
+  ["R", "Review approved changes, then Send all (⌘⏎)"],
   ["/ · ⌘R · ?", "Search · sync · these keys"],
 ];

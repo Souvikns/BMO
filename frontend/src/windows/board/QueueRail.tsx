@@ -78,7 +78,7 @@ export function QueueRail({ shown, groups }: { shown: QueueItem[]; groups: Secti
 function RailRow({ item }: { item: QueueItem }) {
   const row = `${item.repo}#${item.anchor}`;
   const selected = useUI((s) => same(s.open, item));
-  const approved = useUI((s) => !!s.approved[row]);
+  const staged = item.staged > 0;
   const seen = useUI((s) => !!s.seen[row]);
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -94,31 +94,49 @@ function RailRow({ item }: { item: QueueItem }) {
         onClick={() => select(item)}
         aria-current={selected || undefined}
         className={cn(
-          "flex w-full items-start gap-2.5 rounded-md border-l-2 px-2.5 py-2 text-left",
-          selected ? "border-primary bg-primary/10" : "border-transparent hover:bg-muted",
-          approved && "opacity-50",
+          "flex w-full items-start gap-2.5 rounded-md border-l-4 px-2.5 py-2 text-left",
+          staged
+            ? cn("border-passing", selected ? "bg-passing/20" : "bg-passing/10 hover:bg-passing/15")
+            : selected
+              ? "border-primary bg-primary/10"
+              : "border-transparent hover:bg-muted",
         )}
       >
-        <span
-          title={item.rogue ? "Rogue PR: a pull request with no issue" : "Issue"}
-          className={cn(
-            "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full",
-            item.rogue ? "bg-attention/12 text-attention" : "bg-muted text-muted-foreground",
-          )}
-        >
-          <KindIcon className="size-4" />
-        </span>
+        {staged ? (
+          <span
+            title="Approved: waiting for Send all"
+            className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-passing text-background"
+          >
+            <Check className="size-4" strokeWidth={3} />
+          </span>
+        ) : (
+          <span
+            title={item.rogue ? "Rogue PR: a pull request with no issue" : "Issue"}
+            className={cn(
+              "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full",
+              item.rogue ? "bg-attention/12 text-attention" : "bg-muted text-muted-foreground",
+            )}
+          >
+            <KindIcon className="size-4" />
+          </span>
+        )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-start gap-2">
             <span
               className={cn(
                 "line-clamp-2 min-w-0 flex-1 text-sm leading-snug",
-                !seen && !approved && "font-semibold",
+                !seen && !staged && "font-semibold",
               )}
             >
               {item.title}
             </span>
-            <EffortChip level={item.effort?.level ?? ""} />
+            {staged ? (
+              <span className="flex shrink-0 items-center gap-1 rounded-full bg-passing px-2 py-0.5 font-semibold text-background text-xs">
+                Approved
+              </span>
+            ) : (
+              <EffortChip level={item.effort?.level ?? ""} />
+            )}
           </span>
           <span className="flex items-center gap-2 text-muted-foreground text-xs">
             <span className="tabular-nums">
@@ -132,8 +150,10 @@ function RailRow({ item }: { item: QueueItem }) {
               </span>
             )}
             <span className="flex-1" />
-            {approved ? (
-              <span>Approved · U undoes</span>
+            {staged ? (
+              <span className="font-medium text-passing">
+                {item.staged === 1 ? "1 change" : `${item.staged} changes`} to send · R reviews
+              </span>
             ) : changed ? (
               <span
                 className="flex items-center gap-0.5 text-attention"

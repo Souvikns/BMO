@@ -8,7 +8,7 @@ const press = (key: string, over: Partial<KeyPress> = {}): KeyPress => ({
   typing: false,
   ...over,
 });
-const idle: QueueMode = { search: "", help: false, writing: false };
+const idle: QueueMode = { search: "", help: false, writing: false, review: false };
 
 describe("queueKey", () => {
   it.each([
@@ -36,6 +36,9 @@ describe("queueKey", () => {
       { kind: "back" },
     ],
     ["a approves", press("a"), idle, { kind: "approve" }],
+    ["r opens the review", press("r"), idle, { kind: "review" }],
+    ["the review keeps its own keys", press("a"), { ...idle, review: true }, null],
+    ["esc is the review's own", press("Escape"), { ...idle, review: true }, null],
     ["typing a is text", press("a", { typing: true }), idle, null],
     ["⌘R is the window's", press("r", { meta: true }), idle, null],
     ["⌘A is the browser's", press("a", { meta: true }), idle, null],

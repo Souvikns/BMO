@@ -24,10 +24,10 @@ export function useQueueKeys(): void {
         t instanceof HTMLInputElement ||
         t instanceof HTMLTextAreaElement ||
         t instanceof HTMLSelectElement;
-      const { search, help, hinting, editing } = useUI.getState();
+      const { search, help, hinting, editing, review } = useUI.getState();
       const action = queueKey(
         { key: e.key, meta: e.metaKey || e.ctrlKey, alt: e.altKey, typing },
-        { search, help, writing: hinting || editing !== null },
+        { search, help, writing: hinting || editing !== null, review },
       );
       if (!action) return;
       e.preventDefault();
@@ -104,6 +104,9 @@ function run(a: QueueAction): void {
       return;
     case "search":
       document.getElementById("queue-search")?.focus();
+      return;
+    case "review":
+      useUI.setState({ review: true });
       return;
     case "help":
       useUI.setState({ help: !ui.help });

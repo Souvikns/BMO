@@ -263,7 +263,14 @@ function Suggestion({ p, n }: { p: ProposalView; n: number }) {
           <span className="shrink-0 text-muted-foreground text-xs">{decisionLabel(p, dryRun)}</span>
         )}
       </header>
-      {p.send && <SendLine send={p.send} />}
+      {p.send ? (
+        <SendLine send={p.send} />
+      ) : (
+        p.sendable &&
+        (p.decision === "approved" || p.decision === "edited") && (
+          <p className="font-medium text-passing text-xs">Approved · waiting for Send all (R)</p>
+        )
+      )}
       {editing ? (
         <textarea
           // biome-ignore lint/a11y/noAutofocus: the user just asked to edit this text
