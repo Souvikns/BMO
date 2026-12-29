@@ -93,7 +93,7 @@ function RailRow({ item }: { item: QueueItem }) {
           title={item.rogue ? "Rogue PR: a pull request with no issue" : "Issue"}
           className={cn(
             "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full",
-            item.rogue ? "bg-attention/12 text-attention" : "bg-issue/12 text-issue",
+            item.rogue ? "bg-attention/12 text-attention" : "bg-muted text-muted-foreground",
           )}
         >
           <KindIcon className="size-4" />

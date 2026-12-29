@@ -40,13 +40,10 @@
   --passing: #2e7d32; /* a passing check */
   --pending: #a16207; /* checks still running */
 
-  /* The queue's row icons: an issue, or a PR with no issue (rogue, in --attention) */
-  --issue: #1a7f37;
-
   /* How long it takes you, quick to big */
   --effort-2m: #059669;
-  --effort-15m: #65a30d;
-  --effort-1h: #d97706;
+  --effort-15m: #0284c7;
+  --effort-1h: #7c3aed;
   --effort-big: #475569;
 }
 
@@ -78,7 +75,6 @@
   --color-attention-soft: var(--attention-soft);
   --color-passing: var(--passing);
   --color-pending: var(--pending);
-  --color-issue: var(--issue);
   --color-effort-2m: var(--effort-2m);
   --color-effort-15m: var(--effort-15m);
   --color-effort-1h: var(--effort-1h);
