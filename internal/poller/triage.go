@@ -131,9 +131,9 @@ func stateFor(prev thread.Who, hadPrev bool, j Job, a proposal.Assessment) strin
 	return "needs_you"
 }
 
-// triageRepo runs the quick pass over repo's due threads. Deep looks run
-// only when asked for (DeepLook). A missing engine pauses triage without
-// failing the sync.
+// triageRepo runs the quick pass over repo's due threads, then asks for a
+// deep look at each thread the quick pass couldn't settle (WantsDeep). A
+// missing engine pauses triage without failing the sync.
 func (p *Poller) triageRepo(ctx context.Context, src Source, repo string) error {
 	tc := p.config(ctx)
 	c, err := tc.Engine(ctx)
@@ -152,7 +152,15 @@ func (p *Poller) triageRepo(ctx context.Context, src Source, repo string) error 
 		return err
 	}
 	r := run{tc: tc, src: src, c: c, threads: threads}
-	return p.quickPass(ctx, r, repo, due(threads, marks, p.clock.Now(), tc.StallAfter), marks)
+	if err := p.quickPass(ctx, r, repo, due(threads, marks, p.clock.Now(), tc.StallAfter), marks); err != nil {
+		return err
+	}
+	marks, err = p.store.TriageMarks(ctx, repo)
+	if err != nil {
+		return err
+	}
+	p.queueDeep(repo, threads, marks)
+	return nil
 }
 
 // run is what every assessment in one repo pass shares.

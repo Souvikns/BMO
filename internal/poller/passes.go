@@ -79,15 +79,43 @@ func cmpErr(first, err error) error {
 
 // WantsDeep reports whether BMO suggests a deep look at a thread whose
 // latest assessment is m: a quick pass over the thread as it is now that
-// found a bug report or an open PR, or couldn't read the thread. Deep looks
-// cost the most, so they only run when the maintainer asks (DeepLook). Tool
-// use is a security event and is never suggested.
+// found a bug report or an open PR, or couldn't read the thread. Tool use is
+// a security event and is never suggested.
 func WantsDeep(t thread.Thread, m store.TriageMark) bool {
 	if m.Pass != proposal.Quick || m.Fingerprint != thread.Fingerprint(t) {
 		return false
 	}
 	return m.Outcome == store.OutcomeUnreadable ||
 		m.Outcome == store.OutcomeOK && (m.Report == proposal.ReportBug || len(t.PRs) > 0)
+}
+
+// queueDeep asks for a deep look at every thread that wants one and isn't
+// queued yet. The deep worker runs them one at a time within the deep daily
+// cap; once one lands the thread no longer wants one until it changes.
+func (p *Poller) queueDeep(repo string, threads []thread.Thread, marks map[int]store.TriageMark) {
+	p.mu.Lock()
+	if p.requests == nil {
+		p.requests = map[thread.Ref]string{}
+	}
+	added := 0
+	for _, t := range threads {
+		ref := thread.Ref{Repo: repo, Number: t.Anchor}
+		if _, queued := p.requests[ref]; queued || !WantsDeep(t, marks[t.Anchor]) {
+			continue
+		}
+		p.requests[ref] = ""
+		added++
+	}
+	p.stat.DeepQueued = len(p.requests)
+	p.mu.Unlock()
+	if added == 0 {
+		return
+	}
+	p.onChange()
+	select {
+	case p.deepKick <- struct{}{}:
+	default: // the worker is already awake
+	}
 }
 
 // DeepLook asks for a deep assessment of one thread, with an optional hint
