@@ -1,37 +1,23 @@
 import { cn } from "cn";
 import {
-  Bug,
   CircleDot,
-  CircleQuestionMark,
   Clock3,
-  FileText,
   GitPullRequest,
   Inbox,
   type LucideIcon,
   Mountain,
   RefreshCw,
   Scale,
-  Sparkles,
   Timer,
-  TriangleAlert,
   Zap,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { effortLabel } from "@/lib/board";
 import { shortAge } from "@/lib/format";
-import { effortLook, type ThreadType, typeLook } from "@/lib/kinds";
+import { effortLook } from "@/lib/kinds";
 import { progress, type Section, same, shortRef } from "@/lib/queue";
 import type { QueueItem } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
 import { select, useUI } from "./store";
-
-const TYPE_ICONS: Record<ThreadType, LucideIcon> = {
-  bug: Bug,
-  feature: Sparkles,
-  question: CircleQuestionMark,
-  docs: FileText,
-  pr: GitPullRequest,
-  "": CircleDot,
-};
 
 const EFFORT_ICONS: Record<string, LucideIcon> = {
   "2m": Zap,
@@ -88,8 +74,7 @@ function RailRow({ item }: { item: QueueItem }) {
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
-  const look = typeLook(item.type);
-  const TypeIcon = TYPE_ICONS[(item.type in TYPE_ICONS ? item.type : "") as ThreadType];
+  const KindIcon = item.rogue ? GitPullRequest : CircleDot;
   const changed = item.reading === "reading" && item.group !== "unread";
   const prs = (item.prs ?? []).length;
   return (
@@ -105,14 +90,13 @@ function RailRow({ item }: { item: QueueItem }) {
         )}
       >
         <span
-          title={item.rogue ? "Pull request with no issue" : look.label}
+          title={item.rogue ? "Rogue PR: a pull request with no issue" : "Issue"}
           className={cn(
             "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full",
-            look.tint,
-            look.text,
+            item.rogue ? "bg-attention/12 text-attention" : "bg-issue/12 text-issue",
           )}
         >
-          <TypeIcon className="size-4" />
+          <KindIcon className="size-4" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-start gap-2">
@@ -139,12 +123,7 @@ function RailRow({ item }: { item: QueueItem }) {
                 {prs}
               </span>
             )}
-            {item.rogue && (
-              <span className="flex items-center gap-0.5 text-attention" title="No linked issue">
-                <TriangleAlert className="size-3" />
-                rogue
-              </span>
-            )}
+            {item.rogue && <span className="text-attention">rogue PR</span>}
             {item.needsDecision && (
               <span className="flex items-center gap-0.5" title="Needs a yes/no or a design">
                 <Scale className="size-3" />

@@ -1,16 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effortLook, typeLook } from "./kinds";
-
-describe("typeLook", () => {
-  it.each([
-    ["bug", "Bug", "text-type-bug"],
-    ["pr", "Pull request", "text-type-pr"],
-    ["", "Issue", "text-muted-foreground"],
-    ["something new", "Issue", "text-muted-foreground"],
-  ])("%s", (t, label, text) => {
-    expect(typeLook(t)).toMatchObject({ label, text });
-  });
-});
+import { effortLook } from "./kinds";
 
 describe("effortLook", () => {
   it("colours each level", () => {

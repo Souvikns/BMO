@@ -40,12 +40,8 @@
   --passing: #2e7d32; /* a passing check */
   --pending: #a16207; /* checks still running */
 
-  /* What a thread is, in the queue's rows */
-  --type-bug: #ea580c;
-  --type-feature: #7c3aed;
-  --type-question: #0891b2;
-  --type-docs: #4d7c0f;
-  --type-pr: #16a34a;
+  /* The queue's row icons: an issue, or a PR with no issue (rogue, in --attention) */
+  --issue: #1a7f37;
 
   /* How long it takes you, quick to big */
   --effort-2m: #059669;
@@ -82,11 +78,7 @@
   --color-attention-soft: var(--attention-soft);
   --color-passing: var(--passing);
   --color-pending: var(--pending);
-  --color-type-bug: var(--type-bug);
-  --color-type-feature: var(--type-feature);
-  --color-type-question: var(--type-question);
-  --color-type-docs: var(--type-docs);
-  --color-type-pr: var(--type-pr);
+  --color-issue: var(--issue);
   --color-effort-2m: var(--effort-2m);
   --color-effort-15m: var(--effort-15m);
   --color-effort-1h: var(--effort-1h);
