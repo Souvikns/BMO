@@ -153,9 +153,12 @@ func (b *Board) card(e entry, cols []board.Column, stale board.Stale) Card {
 	case a.Outcome != store.OutcomeOK:
 		c.Reading = a.Outcome
 	}
+	var read *proposal.Assessment
 	if a := e.assessment; a != nil && a.Outcome == store.OutcomeOK {
 		c.Note, c.Effort = a.Result.Note, a.Result.Effort
+		read = &a.Result
 	}
+	c.Type = threadType(t.Issue == nil, read, c.Labels)
 	if it, since := board.WaitingOnAuthor(t); it != nil && !f.Closed {
 		c.WaitingSince = stamp(since)
 		if stale.NudgeDays > 0 {

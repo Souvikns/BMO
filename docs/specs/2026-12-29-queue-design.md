@@ -23,8 +23,11 @@ keyboard.
 - **Layout** is a mail-style split, always: the list in a 340 px left column, the
   selected thread filling the right. The first row opens when the queue loads, and
   the right pane follows the cursor. A repo filter and a search box sit at the top.
-- **Rows** are two lines: the title (bold until you've opened it this session), then
-  `cli#1852 · 15m · 3d` (short ref, effort, age).
+- **Rows** are two lines. On the left, the thread's type as an icon in a tinted circle
+  (bug, feature, question, docs, PR; from BMO's read, else the labels). Then the title
+  (bold until you've opened it this session) with an effort chip (⚡ 2m, ⏱ 15m, 🕒 1h,
+  ⛰ Big, each its own colour), and below it `cli#1852 · 3d` with icons for linked PRs,
+  rogue, needs a decision and re-reading. Group headings use the effort icon and colour.
 - **The right pane** shows the thread's header and everything about it in one scroll
   (`2026-12-30-thread-flow-design.md` §5), with Approve · Skip · Dismiss · Open on GitHub
   pinned in a bar at the bottom. The left column's header counts

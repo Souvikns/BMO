@@ -79,6 +79,7 @@ type Card struct {
 	Repo          string           `json:"repo"`
 	Anchor        int              `json:"anchor"`
 	Kind          thread.Kind      `json:"kind"` // of the lead item
+	Type          string           `json:"type"` // bug, feature, question, docs or pr; "" when unknown
 	Title         string           `json:"title"`
 	Author        string           `json:"author"`
 	AuthorKind    string           `json:"authorKind"` // maintainer, bot, first-timer or contributor
