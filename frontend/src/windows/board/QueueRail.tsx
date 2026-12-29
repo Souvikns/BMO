@@ -16,7 +16,10 @@ import { effortLabel } from "@/lib/board";
 import { shortAge } from "@/lib/format";
 import { effortLook } from "@/lib/kinds";
 import { progress, type Section, same, shortRef } from "@/lib/queue";
-import type { QueueItem } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
+import type {
+  PRLine,
+  QueueItem,
+} from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
 import { select, useUI } from "./store";
 
 const EFFORT_ICONS: Record<string, LucideIcon> = {
@@ -80,7 +83,7 @@ function RailRow({ item }: { item: QueueItem }) {
   }, [selected]);
   const KindIcon = item.rogue ? GitPullRequest : CircleDot;
   const changed = item.reading === "reading" && item.group !== "unread";
-  const prs = (item.prs ?? []).length;
+  const prs = item.prs ?? [];
   return (
     <li ref={ref} className="scroll-mt-14 px-2">
       <button
@@ -118,15 +121,6 @@ function RailRow({ item }: { item: QueueItem }) {
             <span className="tabular-nums">
               {shortRef(item)} · {shortAge(item.createdAt, new Date())}
             </span>
-            {prs > 0 && (
-              <span
-                className="flex items-center gap-0.5"
-                title={`${prs} linked PR${prs > 1 ? "s" : ""}`}
-              >
-                <GitPullRequest className="size-3" />
-                {prs}
-              </span>
-            )}
             {item.rogue && <span className="text-attention">rogue PR</span>}
             {item.needsDecision && (
               <span className="flex items-center gap-0.5" title="Needs a yes/no or a design">
@@ -147,8 +141,40 @@ function RailRow({ item }: { item: QueueItem }) {
               </span>
             ) : null}
           </span>
+          {prs.length > 0 && (
+            <ul className="mt-1 flex flex-col gap-0.5 border-border border-l-2 pl-2">
+              {prs.map((p) => (
+                <LinkedPR key={p.number} pr={p} />
+              ))}
+            </ul>
+          )}
         </span>
       </button>
+    </li>
+  );
+}
+
+const CI_TONES: Record<string, string> = {
+  passing: "text-passing",
+  failing: "text-destructive",
+  pending: "text-pending",
+};
+
+/** A PR linked to the issue: number, title, and its draft, conflict and CI state. */
+function LinkedPR({ pr }: { pr: PRLine }) {
+  return (
+    <li className="flex items-center gap-1.5 text-muted-foreground text-xs">
+      <GitPullRequest className="size-3 shrink-0" />
+      <span className="shrink-0 tabular-nums">#{pr.number}</span>
+      <span className="min-w-0 flex-1 truncate text-foreground/80">{pr.title}</span>
+      {pr.draft && <span className="shrink-0">draft</span>}
+      {pr.conflicts && <span className="shrink-0 text-attention">conflicts</span>}
+      {pr.ci && (
+        <span
+          title={`CI ${pr.ci === "pending" ? "running" : pr.ci}`}
+          className={cn("size-2 shrink-0 rounded-full bg-current", CI_TONES[pr.ci] ?? "")}
+        />
+      )}
     </li>
   );
 }

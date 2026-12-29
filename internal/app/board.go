@@ -64,6 +64,7 @@ type Overview struct {
 // PRLine is a linked PR as a card shows it.
 type PRLine struct {
 	Number    int    `json:"number"`
+	Title     string `json:"title"`
 	Author    string `json:"author"`
 	Draft     bool   `json:"draft"`
 	CI        string `json:"ci"`

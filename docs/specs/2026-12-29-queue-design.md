@@ -26,8 +26,9 @@ keyboard.
 - **Rows** are two lines. On the left, an icon in a circle: grey for an issue,
   amber for a rogue PR (a PR with no issue). Then the title
   (bold until you've opened it this session) with an effort chip (⚡ 2m green, ⏱ 15m blue,
-  🕒 1h violet, ⛰ Big slate; amber is kept for rogue PRs), and below it `cli#1852 · 3d` with icons for linked PRs,
-  needs a decision and re-reading. Labels show in the right pane. Group headings use the effort icon and colour.
+  🕒 1h violet, ⛰ Big slate; amber is kept for rogue PRs), and below it `cli#1852 · 3d` with icons for needs a decision and
+  re-reading. An issue's linked PRs are listed under it, one line each: number, title,
+  draft, conflicts and a CI dot. Labels show in the right pane. Group headings use the effort icon and colour.
 - **The right pane** shows the thread's header and everything about it in one scroll
   (`2026-12-30-thread-flow-design.md` §5), with Approve · Skip · Dismiss · Open on GitHub
   pinned in a bar at the bottom. The left column's header counts

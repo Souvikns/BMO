@@ -141,7 +141,7 @@ func (b *Board) card(e entry, cols []board.Column, stale board.Stale) Card {
 	if t.Issue != nil {
 		for _, p := range t.PRs {
 			c.PRs = append(c.PRs, PRLine{
-				Number: p.Number, Author: p.Author, Draft: p.Draft, CI: p.CI, Conflicts: p.Mergeable == "CONFLICTING",
+				Number: p.Number, Title: p.Title, Author: p.Author, Draft: p.Draft, CI: p.CI, Conflicts: p.Mergeable == "CONFLICTING",
 				Additions: p.Additions, Deletions: p.Deletions, URL: p.URL,
 			})
 		}
