@@ -47,3 +47,21 @@ func TestActionModesAndDecisionCounts(t *testing.T) {
 		t.Errorf("counts = %+v, %v", got, err)
 	}
 }
+
+func TestSkippedUpdate(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t, triageRepo)
+	if v, err := s.SkippedUpdate(ctx); err != nil || v != "" {
+		t.Fatalf("unset = %q, %v", v, err)
+	}
+	if err := s.SkipUpdate(ctx, "0.2.0"); err != nil {
+		t.Fatal(err)
+	}
+	// Saving the Settings window's settings must not forget the skip.
+	if err := s.SaveSettings(ctx, Settings{SyncMinutes: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := s.SkippedUpdate(ctx); err != nil || v != "0.2.0" {
+		t.Errorf("skipped = %q, %v", v, err)
+	}
+}

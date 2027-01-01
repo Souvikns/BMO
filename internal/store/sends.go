@@ -200,6 +200,16 @@ func (s *Store) NextSendAt(ctx context.Context) (time.Time, bool, error) {
 	return at, true, nil
 }
 
+// SendsInFlight reports whether any send is still in its buffer, or being
+// written or undone. A restart now would cut those short.
+func (s *Store) SendsInFlight(ctx context.Context) (bool, error) {
+	n, err := s.CountInFlightSends(ctx)
+	if err != nil {
+		return false, fmt.Errorf("count sends in flight: %w", err)
+	}
+	return n > 0, nil
+}
+
 // MoveSend moves a send from one state to another, only if it's still in
 // the first. It reports whether it did.
 func (s *Store) MoveSend(ctx context.Context, id int64, from, to string) (bool, error) {

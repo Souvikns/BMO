@@ -64,6 +64,15 @@ linters:
               desc: clone runs git; it never calls the GitHub API
             - pkg: github.com/Souvikns/BMO/internal/store
               desc: clone keeps files on disk; it never touches the database
+        update-is-standalone:
+          files: ["**/internal/update/**"]
+          deny:
+            - pkg: github.com/Souvikns/BMO/internal/store
+              desc: update finds releases; the app stores the skipped version
+            - pkg: github.com/Souvikns/BMO/internal/executor
+              desc: updating BMO never writes to watched repos
+            - pkg: github.com/Souvikns/BMO/internal/github
+              desc: update reads BMO's own releases through Wails' updater
         app-is-the-top:
           files: ["$all", "!**/main.go", "!**/internal/app/**"]
           deny:

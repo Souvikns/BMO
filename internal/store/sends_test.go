@@ -52,6 +52,9 @@ func TestApprovingQueuesASendAndUndoingCancelsIt(t *testing.T) {
 	if next, ok, _ := s.NextSendAt(ctx); !ok || !next.Equal(sendAt) {
 		t.Errorf("next send at %v, %v", next, ok)
 	}
+	if busy, err := s.SendsInFlight(ctx); err != nil || !busy {
+		t.Errorf("in flight with a queued send = %v, %v", busy, err)
+	}
 
 	// Undo inside the buffer: the send is cancelled and nothing is due.
 	if err := s.DecideProposal(ctx, ids[1], DecisionPending, nil, at, time.Time{}); err != nil {
@@ -65,6 +68,9 @@ func TestApprovingQueuesASendAndUndoingCancelsIt(t *testing.T) {
 	}
 	if _, ok, _ := s.NextSendAt(ctx); ok {
 		t.Error("a cancelled send is still next")
+	}
+	if busy, _ := s.SendsInFlight(ctx); busy {
+		t.Error("a cancelled send is still in flight")
 	}
 	if sends, _ := s.ThreadSends(ctx, triageRepo, 1842); len(sends) != 0 {
 		t.Errorf("thread sends list cancelled ones: %+v", sends)

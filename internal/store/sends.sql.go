@@ -40,6 +40,18 @@ func (q *Queries) ClaimSend(ctx context.Context, arg ClaimSendParams) (int64, er
 	return result.RowsAffected()
 }
 
+const countInFlightSends = `-- name: CountInFlightSends :one
+SELECT COUNT(*) FROM sends WHERE state IN ('queued', 'sending', 'undoing')
+`
+
+// Sends still in the buffer or being written or undone right now.
+func (q *Queries) CountInFlightSends(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countInFlightSends)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const failInterruptedSends = `-- name: FailInterruptedSends :exec
 UPDATE sends SET state = 'failed', error = 'BMO stopped while sending this; check GitHub before you retry'
 WHERE state = 'sending'

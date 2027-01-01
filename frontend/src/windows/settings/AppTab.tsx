@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Keycap } from "@/components/Keycap";
 import { Button } from "@/components/ui/button";
 import { toDraft } from "@/lib/settings";
+import * as Updates from "../../../bindings/github.com/Souvikns/BMO/internal/app/updates";
 import { useGeneral } from "./general";
-import { field, Heading, Row } from "./shared";
+import { field, Heading, message, Row } from "./shared";
 
-/** Settings → App: how often BMO syncs, and whether approved actions are really sent. ↵ saves. */
+/** Settings → App: how often BMO syncs, whether approved actions are really sent, and the version. ↵ saves. */
 export function AppTab() {
   const { general, error, save } = useGeneral();
   const [minutes, setMinutes] = useState("");
@@ -51,6 +52,7 @@ export function AppTab() {
             <span>On: approved actions are sent to GitHub after the 10-second buffer.</span>
           )}
         </Row>
+        <VersionRow />
       </div>
       {error && <p className="text-destructive text-sm">{error}</p>}
       <footer className="mt-auto flex items-center justify-end gap-3">
@@ -63,5 +65,61 @@ export function AppTab() {
         </Button>
       </footer>
     </form>
+  );
+}
+
+/** The running version and Check for updates (⌘U). A newer version opens the board's update dialog. */
+function VersionRow() {
+  const [current, setCurrent] = useState("");
+  const [result, setResult] = useState("");
+  const [checking, setChecking] = useState(false);
+
+  const check = useCallback(async () => {
+    setChecking(true);
+    setResult("");
+    try {
+      const found = await Updates.Check();
+      setResult(
+        found ? `BMO ${found.version} is ready: see the board window.` : "You're up to date.",
+      );
+    } catch (err) {
+      setResult(message(err));
+    }
+    setChecking(false);
+  }, []);
+
+  useEffect(() => {
+    void Updates.Current().then(setCurrent);
+  }, []);
+
+  const dev = current === "dev";
+  useEffect(() => {
+    if (dev || !current) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey && e.key === "u") {
+        e.preventDefault();
+        void check();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [check, current, dev]);
+
+  return (
+    <Row label="Version" hint={dev ? "Development build: it doesn't check for updates" : undefined}>
+      <span className="tabular-nums">{current}</span>
+      {!dev && current && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={checking}
+          onClick={() => void check()}
+        >
+          Check for updates <Keycap>⌘U</Keycap>
+        </Button>
+      )}
+      {result && <span className="text-muted-foreground">{result}</span>}
+    </Row>
   );
 }

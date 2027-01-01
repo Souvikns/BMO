@@ -70,3 +70,7 @@ WHERE p.decision IN ('approved', 'edited')
   AND json_extract(p.action, '$.kind') IN ('label', 'comment', 'close')
   AND NOT EXISTS (SELECT 1 FROM sends s WHERE s.proposal_id = p.id AND s.state NOT IN ('cancelled', 'undone'))
 ORDER BY a.repo, a.anchor, p.seq;
+
+-- name: CountInFlightSends :one
+-- Sends still in the buffer or being written or undone right now.
+SELECT COUNT(*) FROM sends WHERE state IN ('queued', 'sending', 'undoing');
