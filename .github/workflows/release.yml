@@ -1,0 +1,111 @@
+# Publishes a release when main gets a feat, fix or breaking commit
+# (docs/specs/2027-01-02-release-and-update-design.md §3).
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and sign everything, but don't publish
+        type: boolean
+        default: true
+
+# One release at a time, and never cut off halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: check
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the whole history and its tags, to find the last release
+          fetch-tags: true
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Next version
+        id: version
+        run: |
+          v=$(go run ./scripts/release next)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ -z "$v" ]; then
+            echo "No feat, fix or breaking commit since the last release: nothing to publish." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.version != ''
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: arduino/setup-task@v2
+        if: steps.version.outputs.version != ''
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install wails3
+        if: steps.version.outputs.version != ''
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+
+      - name: Install frontend dependencies
+        if: steps.version.outputs.version != ''
+        run: npm ci
+        working-directory: frontend
+
+      - name: Build, package and sign
+        if: steps.version.outputs.version != ''
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::error::The UPDATE_SIGNING_KEY secret is missing. Run task release:keygen once."
+            exit 1
+          fi
+          if [ ! -s internal/update/public.key ]; then
+            echo "::error::internal/update/public.key is empty: installed copies couldn't verify this release."
+            exit 1
+          fi
+          task release:package VERSION=${{ steps.version.outputs.version }}
+
+      - name: Release notes
+        if: steps.version.outputs.version != ''
+        run: go run ./scripts/release notes > bin/release-notes.md
+
+      - name: Keep the files (dry run)
+        if: steps.version.outputs.version != '' && inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.version.outputs.version }}
+          path: |
+            bin/release
+            bin/release-notes.md
+
+      - name: Publish
+        if: steps.version.outputs.version != '' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        # gh creates the tag on this commit. A tag made with GITHUB_TOKEN
+        # starts no workflow, so a release can't trigger another.
+        run: |
+          gh release create "v$VERSION" bin/release/* \
+            --target "$GITHUB_SHA" \
+            --title "BMO $VERSION" \
+            --notes-file bin/release-notes.md
