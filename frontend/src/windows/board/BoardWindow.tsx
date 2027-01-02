@@ -15,6 +15,7 @@ import { ReviewOverlay, ReviewPill } from "./Review";
 import { RulesDialog } from "./RulesDialog";
 import { Sheet } from "./Sheet";
 import { refresh, showPage, useData, useUI } from "./store";
+import { UpdateDialog } from "./UpdateDialog";
 
 // Must match app.EventBoardChanged in Go.
 const BOARD_CHANGED = "board:changed";
@@ -68,6 +69,7 @@ export function BoardWindow() {
       {dialog?.kind === "rules" && <RulesDialog repo={dialog.repo} />}
       {page !== "contributors" && <ReviewPill />}
       <ReviewOverlay />
+      <UpdateDialog />
     </div>
   );
 }

@@ -25,6 +25,7 @@ internal/
   inbox/         item state machine and stale detection
   executor/      10-second send buffer, GitHub writes, audit log, undo
   trust/         per-repo, per-action approval stats and Auto eligibility
+  update/        finds newer BMO releases (signed) and hands them to Wails' updater; outside the pipeline
 ```
 
 BMO is one pipeline: `poller` (+ `thread`) → `gather` (+ `clone`) → `engine` → `proposal` → `inbox` →
@@ -38,6 +39,7 @@ take on a second job.
 - `engine` and `proposal` never import anything that touches GitHub or the database.
 - `gather` and `profile` read; they never write to GitHub or the store.
 - `thread`, `board` and `people` are pure: no GitHub, no store.
+- `update` reads BMO's own releases through Wails' updater: no go-github, no store, no executor.
 - `clone` only runs `git`, with fixed arguments and never through a shell: no GitHub API, no store.
 - `github` reads through REST, plus one read-only GraphQL query for PR links
   and details (REST can't say which issues a PR closes).

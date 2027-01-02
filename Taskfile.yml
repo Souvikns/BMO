@@ -85,6 +85,41 @@ tasks:
     cmds:
       - npx vitest run --passWithNoTests
 
+  release:keygen:
+    desc: Create the update signing key once; the private half goes straight into the UPDATE_SIGNING_KEY repo secret
+    preconditions:
+      - sh: test ! -s internal/update/public.key
+        msg: "internal/update/public.key already has a key. Rotating it breaks updates for installed copies; empty the file first if you really mean to."
+      - sh: gh auth status >/dev/null 2>&1
+        msg: "Log in with gh first: gh auth login"
+    cmds:
+      - go run ./scripts/release keygen internal/update/public.key | gh secret set UPDATE_SIGNING_KEY --repo Souvikns/BMO
+      - echo "Saved the secret. Commit internal/update/public.key."
+
+  release:package:
+    desc: "Build the release files into bin/release: task release:package VERSION=0.1.0 (UPDATE_SIGNING_KEY signs when set)"
+    requires:
+      vars: [VERSION]
+    cmds:
+      - task: darwin:package:universal
+        vars: { VERSION: "{{.VERSION}}" }
+      # The bundle's plist comes from build/darwin/Info.plist; stamp the version
+      # on the built copy and re-sign, so the tracked file stays untouched.
+      - plutil -replace CFBundleShortVersionString -string "{{.VERSION}}" bin/bmo.app/Contents/Info.plist
+      - plutil -replace CFBundleVersion -string "{{.VERSION}}" bin/bmo.app/Contents/Info.plist
+      - codesign --force --deep --sign - bin/bmo.app
+      - codesign --verify --deep --strict bin/bmo.app
+      - rm -rf bin/release && mkdir -p bin/release
+      # ditto keeps the bundle's symlinks and extended attributes, which zip drops.
+      - ditto -c -k --keepParent bin/bmo.app bin/release/BMO-darwin-universal.zip
+      - task: darwin:create:dmg
+      - mv bin/bmo.dmg "bin/release/BMO-{{.VERSION}}.dmg"
+      - cd bin/release && shasum -a 256 BMO-darwin-universal.zip "BMO-{{.VERSION}}.dmg" > SHA256SUMS
+      - '{{if .UPDATE_SIGNING_KEY}}go run ./scripts/release sign bin/release/BMO-darwin-universal.zip{{else}}echo "UPDATE_SIGNING_KEY not set: the zip is unsigned and installed copies will refuse it"{{end}}'
+    vars:
+      UPDATE_SIGNING_KEY:
+        sh: printenv UPDATE_SIGNING_KEY || true
+
   embed:placeholder:
     summary: main.go embeds frontend/dist; create a placeholder so Go compiles before the frontend is built
     internal: true

@@ -56,6 +56,28 @@ func (s *Store) SaveSettings(ctx context.Context, v Settings) error {
 	return nil
 }
 
+const skippedUpdateKey = "update.skipped"
+
+// SkippedUpdate is the BMO version the maintainer chose to skip; "" if none.
+func (s *Store) SkippedUpdate(ctx context.Context) (string, error) {
+	v, err := s.GetSetting(ctx, skippedUpdateKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("load the skipped update: %w", err)
+	}
+	return v, nil
+}
+
+// SkipUpdate remembers a BMO version not to offer again.
+func (s *Store) SkipUpdate(ctx context.Context, version string) error {
+	if err := s.PutSetting(ctx, PutSettingParams{Key: skippedUpdateKey, Value: version}); err != nil {
+		return fmt.Errorf("save the skipped update: %w", err)
+	}
+	return nil
+}
+
 // StalePolicy returns a repo's stale policy.
 func (s *Store) StalePolicy(ctx context.Context, repo string) (board.Stale, error) {
 	r, err := s.GetStalePolicy(ctx, repo)

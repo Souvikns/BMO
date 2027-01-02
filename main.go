@@ -14,6 +14,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"github.com/Souvikns/BMO/internal/app"
 	"github.com/Souvikns/BMO/internal/clone"
@@ -25,12 +26,20 @@ import (
 	"github.com/Souvikns/BMO/internal/proposal"
 	"github.com/Souvikns/BMO/internal/store"
 	"github.com/Souvikns/BMO/internal/trayicon"
+	"github.com/Souvikns/BMO/internal/update"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// version is set by the release build (-ldflags "-X main.version=…"); a
+// "dev" build never checks for updates.
+var version = "dev"
+
 func main() {
+	// The updater relaunches this binary to swap in a new version. That copy
+	// must do only the swap, before anything opens the database.
+	updater.HandleHelperMode()
 	ctx := context.Background()
 	stateDir, err := appStateDir()
 	if err != nil {
@@ -117,6 +126,9 @@ func main() {
 		},
 	})
 
+	updates, checker := newUpdates(a, st, func() { showWindow(boardWin) })
+	a.RegisterService(application.NewService(updates))
+
 	boardWin = newWindow(a, "board", "BMO — Board", "/", 1440, 900, true)
 	firstRun = newWindow(a, "firstrun", "Welcome to BMO", "/#/firstrun", 960, 680, len(watched) > 0)
 	settings = newWindow(a, "settings", "BMO — Settings", "/#/settings", 1040, 720, true)
@@ -125,6 +137,7 @@ func main() {
 	menu := a.NewMenu()
 	menu.Add("Open Board").OnClick(func(*application.Context) { showWindow(boardWin) })
 	menu.Add("Settings…").OnClick(func(*application.Context) { openSettings(settings) })
+	menu.Add("Check for Updates…").OnClick(func(*application.Context) { go checkForUpdates(ctx, a, updates, boardWin) })
 	menu.AddSeparator()
 	menu.Add("Quit BMO").OnClick(func(*application.Context) { a.Quit() })
 
@@ -140,11 +153,49 @@ func main() {
 		go exec.Run(ctx)
 		go animateTray(ctx, tray, poll)
 		go trayCount(ctx, tray, traySvc, trayDirty)
+		if checker != nil {
+			go checker.Run(ctx)
+		}
 		trayDirty <- struct{}{}
 	})
 
 	if err := a.Run(); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// newUpdates builds the updates service. Updates are off in dev builds and in
+// builds without a signing key; BMO works the same, it just doesn't update.
+func newUpdates(a *application.App, st *store.Store, openBoard func()) (*app.Updates, *update.Checker) {
+	d := app.UpdatesDeps{
+		Current: version, Installer: a.Updater, InFlight: st.SendsInFlight,
+		Skip: st.SkipUpdate, Clock: poller.RealClock{},
+	}
+	if version == "dev" {
+		return app.NewUpdates(d), nil
+	}
+	if err := update.Configure(a.Updater, version); err != nil {
+		slog.Warn("updates are off", "err", err)
+		return app.NewUpdates(d), nil
+	}
+	d.Checker = update.NewChecker(a.Updater, st, poller.RealClock{}, func(av update.Available) {
+		a.Event.Emit(app.EventUpdateAvailable, av)
+		openBoard()
+	})
+	return app.NewUpdates(d), d.Checker
+}
+
+// checkForUpdates is the menu's Check for Updates…: a newer version opens the
+// board's update dialog; otherwise a plain alert says why not.
+func checkForUpdates(ctx context.Context, a *application.App, u *app.Updates, boardWin *application.WebviewWindow) {
+	av, err := u.Check(ctx)
+	switch {
+	case err != nil:
+		a.Dialog.Error().SetTitle("Couldn't check for updates").SetMessage(err.Error()).Show()
+	case av == nil:
+		a.Dialog.Info().SetTitle("BMO is up to date").SetMessage("You have BMO " + u.Current() + ".").Show()
+	default:
+		showWindow(boardWin)
 	}
 }
 

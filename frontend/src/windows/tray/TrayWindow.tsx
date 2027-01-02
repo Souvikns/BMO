@@ -2,8 +2,10 @@ import { Events } from "@wailsio/runtime";
 import { cn } from "cn";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { headline, syncLine } from "@/lib/tray";
+import { UPDATE_SHOW } from "@/lib/update";
 import type { TraySummary } from "../../../bindings/github.com/Souvikns/BMO/internal/app/models";
 import * as Tray from "../../../bindings/github.com/Souvikns/BMO/internal/app/tray";
+import * as Updates from "../../../bindings/github.com/Souvikns/BMO/internal/app/updates";
 
 // Must match app.EventBoardChanged in Go.
 const BOARD_CHANGED = "board:changed";
@@ -15,12 +17,14 @@ const BOARD_CHANGED = "board:changed";
 export function TrayWindow() {
   const [summary, setSummary] = useState<TraySummary | null>(null);
   const [error, setError] = useState("");
+  const [update, setUpdate] = useState("");
   const [now, setNow] = useState(() => new Date());
 
   const load = useCallback(async () => {
     try {
       setSummary(await Tray.Summary());
       setError("");
+      setUpdate((await Updates.Latest())?.version ?? "");
     } catch (e) {
       setError(String(e));
     }
@@ -85,6 +89,19 @@ export function TrayWindow() {
           <Row muted onClick={() => void Tray.OpenBoard("", "waiting")} count={summary.waiting}>
             Waiting on author
           </Row>
+          {update && (
+            <button
+              type="button"
+              onClick={() => {
+                void Events.Emit(UPDATE_SHOW);
+                void Tray.OpenBoard("", "");
+              }}
+              className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1 text-left font-medium text-primary hover:bg-accent"
+            >
+              <span>Update ready: BMO {update}</span>
+              <span className="text-xs">Install…</span>
+            </button>
+          )}
           {summary.rogue > 0 && (
             <Row attention onClick={() => void Tray.OpenBoard("", "")} count={summary.rogue}>
               Rogue PRs (no linked issue)
